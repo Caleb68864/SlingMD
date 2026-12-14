@@ -166,6 +166,26 @@ Left for AppointmentProcessor:
     two new test files in `SlingMD.Tests.csproj`) and saving a real appointment, a recurring
     occurrence and one with attendees in Outlook.
 
+**Queue 2026-12-14 (`refactor/core-split-1214`; worktree `/home/caleb/Projects/SlingMD-wt-1214`).**
+Checkpoint 2026-12-14 ~11:55 CST. No PR opened yet; nothing merged from this queue. Uncommitted
+work (Luna output) sits in that worktree; specs are in its untracked `project/specs/` (not committed).
+Next split rows as Luna specs (shape of `ContactService`: same name in Core, COM members as Outlook
+extension methods, call sites unchanged):
+- [~] 01 `TaskService`: Obsidian task text to Core; `CreateOutlookTask(MailItem)` is
+  `TaskServiceOutlookExtensions`. State: done (runner `state/01.done`, Core tests 804 pass), audit not yet run.
+- [ ] 02 `ThreadCompletionService`: vault scan and new `IsMissing` to Core; `FindMissingEmails` stays in
+  Outlook as an extension. State: running/not started (check `project/specs/state/`).
+- [ ] 03 `AttachmentService`: naming, folders, duplicate reuse, links to Core behind
+  `IAttachmentSource`/`IAttachmentEntry`; `OutlookAttachmentSource` keeps the COM reads. State: not started.
+- Not planned: `ContactProcessor` (bulk loop is COM reads), `ThisAddIn` composition.
+- **To resume:** `cd /home/caleb/Projects/SlingMD-wt-1214`, then
+  `python3 /home/caleb/Projects/codex-luna/run_specs.py --repo . --jobs 1` (runner.json `test_command` is the
+  Core-only wrapper `["bash","-c","dotnet test \"${1:-SlingMD.Core.Tests}\" --nologo","x"]`; plain
+  `dotnet test` at the root fails on the VSTO projects; specs use `Verify: SlingMD.Core.Tests`). Then
+  `run_specs.py --repo . --audit 5`, `dotnet test SlingMD.Core.Tests`, commit the Luna changes (not `project/`),
+  PR, merge on green CI (the Windows MSBuild + VSTest job is the real check for the csproj edits).
+- Each needs Windows: the VS build with the changed csproj entries, one sling with a task and attachments, a Complete Thread run.
+
 **Order for the big four**, each pinned by Linux characterization tests of the engine before the
 Outlook class is cut down:
 
