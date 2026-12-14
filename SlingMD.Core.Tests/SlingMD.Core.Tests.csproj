@@ -77,6 +77,12 @@
     <Compile Include="..\SlingMD.Tests\Services\ContactServiceMeetingTests.cs" Link="Linked\Services\ContactServiceMeetingTests.cs" />
     <Compile Include="..\SlingMD.Tests\Services\ContactMatcherToggleOffRegressionTests.cs" Link="Linked\Services\ContactMatcherToggleOffRegressionTests.cs" />
     <Compile Include="..\SlingMD.Tests\Services\ContactServiceCoreTests.cs" Link="Linked\Services\ContactServiceCoreTests.cs" />
+    <Compile Include="..\SlingMD.Tests\Services\AttachmentServiceTests.cs" Link="Linked\Services\AttachmentServiceTests.cs" />
+    <Compile Include="..\SlingMD.Tests\Services\AttachmentServiceSourceTests.cs" Link="Linked\Services\AttachmentServiceSourceTests.cs" />
+    <Compile Include="..\SlingMD.Tests\Services\ThreadCompletionServiceTests.cs" Link="Linked\Services\ThreadCompletionServiceTests.cs" />
+    <Compile Include="..\SlingMD.Tests\Services\TaskServiceTests.cs" Link="Linked\Services\TaskServiceTests.cs" />
+    <Compile Include="..\SlingMD.Tests\Services\TaskServiceClockTests.cs" Link="Linked\Services\TaskServiceClockTests.cs" />
+    <Compile Include="..\SlingMD.Tests\Services\TaskServiceCoreTests.cs" Link="Linked\Services\TaskServiceCoreTests.cs" />
     <Compile Include="..\SlingMD.Tests\Services\CultureInvariantDatesTests.cs" Link="Linked\Services\CultureInvariantDatesTests.cs" />
     <Compile Include="..\SlingMD.Tests\Services\Formatting\SurrogatePairTruncationTests.cs" Link="Linked\SurrogatePairTruncationTests.cs" />
     <Compile Include="..\SlingMD.Tests\Services\ProcessedEmailCacheTests.cs" Link="Linked\Services\ProcessedEmailCacheTests.cs" />

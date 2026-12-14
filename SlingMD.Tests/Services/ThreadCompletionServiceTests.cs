@@ -170,5 +170,44 @@ namespace SlingMD.Tests.Services
             Assert.Contains(entryId2, result);
             Assert.Equal(2, result.Count);
         }
+
+        [Fact]
+        public void IsMissing_AppliesConversationAndEntryIdRules()
+        {
+            HashSet<string> existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Present" };
+
+            Assert.False(ThreadCompletionService.IsMissing("other", "target", "new", existing));
+            Assert.False(ThreadCompletionService.IsMissing("target", "target", null, existing));
+            Assert.False(ThreadCompletionService.IsMissing("target", "target", string.Empty, existing));
+            Assert.False(ThreadCompletionService.IsMissing("target", "target", "pRESENT", existing));
+            Assert.True(ThreadCompletionService.IsMissing("target", "target", "new", existing));
+        }
+
+        [Fact]
+        public void GetExistingEntryIds_NestedNotesOnlyAddsMatchingThreadAndIgnoresMalformedNoteAndDirectoryPath()
+        {
+            string inboxPath = _settings.GetInboxPath();
+            string nestedPath = Path.Combine(inboxPath, "nested");
+            Directory.CreateDirectory(nestedPath);
+            string conversationId = "nested-thread";
+
+            File.WriteAllText(Path.Combine(nestedPath, "matching.md"), string.Join(Environment.NewLine,
+                "---", $"threadId: \"{conversationId}\"", "entryId: \"NESTED\"", "---"));
+            File.WriteAllText(Path.Combine(nestedPath, "other-thread.md"), string.Join(Environment.NewLine,
+                "---", "threadId: \"other\"", "entryId: \"OTHER\"", "---"));
+            File.WriteAllText(Path.Combine(nestedPath, "no-entry.md"), string.Join(Environment.NewLine,
+                "---", $"threadId: \"{conversationId}\"", "---"));
+            File.WriteAllText(Path.Combine(nestedPath, "invalid.md"), "not valid frontmatter");
+
+            // The recursive *.md file scan ignores directories, so this path does not become a
+            // note even though its name has an .md suffix. Malformed markdown above is ignored.
+            Directory.CreateDirectory(Path.Combine(inboxPath, "x.md"));
+
+            HashSet<string> result = _completionService.GetExistingEntryIds(conversationId);
+
+            Assert.Equal(new[] { "NESTED" }, result);
+        }
+
     }
+
 }
