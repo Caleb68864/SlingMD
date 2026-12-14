@@ -167,16 +167,14 @@ Left for AppointmentProcessor:
     occurrence and one with attendees in Outlook.
 
 **Queue 2026-12-14 (`refactor/core-split-1214`; worktree `/home/caleb/Projects/SlingMD-wt-1214`).**
-Checkpoint 2026-12-14 ~11:55 CST. No PR opened yet; nothing merged from this queue. Uncommitted
-work (Luna output) sits in that worktree; specs are in its untracked `project/specs/` (not committed).
-Next split rows as Luna specs (shape of `ContactService`: same name in Core, COM members as Outlook
-extension methods, call sites unchanged):
-- [~] 01 `TaskService`: Obsidian task text to Core; `CreateOutlookTask(MailItem)` is
-  `TaskServiceOutlookExtensions`. State: done (runner `state/01.done`, Core tests 804 pass), audit not yet run.
-- [ ] 02 `ThreadCompletionService`: vault scan and new `IsMissing` to Core; `FindMissingEmails` stays in
-  Outlook as an extension. State: running/not started (check `project/specs/state/`).
-- [ ] 03 `AttachmentService`: naming, folders, duplicate reuse, links to Core behind
-  `IAttachmentSource`/`IAttachmentEntry`; `OutlookAttachmentSource` keeps the COM reads. State: not started.
+Checkpoint 2026-12-14 ~12:15 CST. **Resume needs Codex: the owner paused it on 2026-12-14.** WIP commit
+`89df878` is pushed on this branch; draft PR only, **do not merge: unaudited Luna code**. Core tests on it:
+849 pass (Linux). Windows build/VSTest not run. `project/specs/` is untracked in the worktree.
+- [~] 01 `TaskService` to Core + `TaskServiceOutlookExtensions`: verified by the runner (`state/01.done`); audit not run.
+- [~] 02 `ThreadCompletionService` to Core (+ `IsMissing`) + extension: verified by the runner (`state/02.done`); audit not run.
+- [ ] 03 `AttachmentService` to Core behind `IAttachmentSource`/`IAttachmentEntry` + `OutlookAttachmentSource`:
+  mid-run when stopped; files are in the WIP commit and the suite passes, but the spec was not marked done
+  and has no report. Needs: run spec 03 again (it will re-check), then the audit.
 - Not planned: `ContactProcessor` (bulk loop is COM reads), `ThisAddIn` composition.
 - **To resume:** `cd /home/caleb/Projects/SlingMD-wt-1214`, then
   `python3 /home/caleb/Projects/codex-luna/run_specs.py --repo . --jobs 1` (runner.json `test_command` is the
