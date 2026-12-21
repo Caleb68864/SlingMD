@@ -106,6 +106,7 @@
     <Compile Include="Services\ContactProcessorTests.cs" />
     <Compile Include="Services\TaskServiceTests.cs" />
     <Compile Include="Services\TaskServiceCoreTests.cs" />
+    <Compile Include="Services\ThreadCompletionHardeningTests.cs" />
     <Compile Include="Services\TemplateServiceTests.cs" />
     <Compile Include="Services\TemplateServiceAppointmentTests.cs" />
     <Compile Include="Services\ThreadServiceTests.cs" />

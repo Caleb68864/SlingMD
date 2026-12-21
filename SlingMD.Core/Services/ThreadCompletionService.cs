@@ -47,8 +47,7 @@ namespace SlingMD.Outlook.Services
                 return entryIds;
             }
 
-            string[] files = Directory.GetFiles(inboxPath, "*.md", SearchOption.AllDirectories);
-            foreach (string file in files)
+            foreach (string file in EnumerateNotes(inboxPath))
             {
                 try
                 {
@@ -72,6 +71,42 @@ namespace SlingMD.Outlook.Services
             }
 
             return entryIds;
+        }
+
+        /// <summary>
+        /// Lists the .md files under <paramref name="root"/> one folder at a time, so a folder that cannot
+        /// be read (permissions, a path that is too long, a sync client holding it) is skipped instead of
+        /// failing the whole scan, which Directory.GetFiles(..., AllDirectories) does.
+        /// </summary>
+        private static IEnumerable<string> EnumerateNotes(string root)
+        {
+            Stack<string> pending = new Stack<string>();
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                string dir = pending.Pop();
+                string[] files = new string[0];
+                string[] subdirs = new string[0];
+                try
+                {
+                    files = Directory.GetFiles(dir, "*.md");
+                    subdirs = Directory.GetDirectories(dir);
+                }
+                catch (System.Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    SlingMD.Outlook.Helpers.Logger.Instance.Warning($"ThreadCompletionService: skipping unreadable folder '{dir}': {ex.Message}");
+                }
+
+                foreach (string file in files)
+                {
+                    yield return file;
+                }
+
+                foreach (string sub in subdirs)
+                {
+                    pending.Push(sub);
+                }
+            }
         }
     }
 }
