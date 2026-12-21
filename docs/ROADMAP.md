@@ -176,6 +176,14 @@ Left for AppointmentProcessor:
 - Not planned: `ContactProcessor` (bulk loop is COM reads), `ThisAddIn` composition.
 
 **Hardening, 2026-12-21.**
+- ~~`FrontmatterReader` searched the whole note, so an email body that pastes another note's `threadId:`
+  / `entryId:` lines was read as front matter (Complete Thread then treated the quoting note as a thread
+  member and hid a missing email).~~ Fixed: `FrontmatterReader.Scope` limits the single-field reads to the
+  `---` block (no leading `---` line: whole text, as before). `ThreadCompletionHardeningTests`.
+  Left: the alias/email list reads are not scoped (`ContactAliasWriter` passes the whole file to
+  `ExtractAliases`). Decided by agent (owner may revisit): `ThreadCompletionService` and
+  `ThreadService` still let an unreadable vault folder throw, because skipping it would list that
+  folder's emails as "missing" and sling them twice.
 - ~~Attachment names `.`, `..`, `...` were dropped (attachment lost), `report.pdf.` was saved without its
   dot while the link kept it, a 400-character "extension" used up the whole path budget (attachment lost),
   and the truncation could cut a surrogate pair.~~ Fixed in `AttachmentService.SaveAttachment`;

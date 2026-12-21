@@ -72,7 +72,7 @@ namespace SlingMD.Outlook.Services.Formatting
                 return null;
             }
 
-            Match match = AnyDateLineRegex.Match(content);
+            Match match = AnyDateLineRegex.Match(Scope(content));
             return match.Success && match.Groups[1].Value.Length > 0 ? match.Groups[1].Value : null;
         }
 
@@ -187,8 +187,55 @@ namespace SlingMD.Outlook.Services.Formatting
             {
                 return null;
             }
-            Match m = regex.Match(content);
+            Match m = regex.Match(Scope(content));
             return m.Success ? m.Groups[1].Value : null;
+        }
+
+        /// <summary>
+        /// Limits a note to its front matter block, so a body that quotes another note's
+        /// <c>threadId:</c> or <c>entryId:</c> lines (an email that pastes SlingMD output) is never read
+        /// as this note's own. Text without a leading <c>---</c> is returned whole, and an unterminated
+        /// block runs to the end.
+        /// </summary>
+        internal static string Scope(string content)
+        {
+            if (string.IsNullOrEmpty(content))
+            {
+                return content;
+            }
+
+            int start = 0;
+            while (start < content.Length && (content[start] == '\uFEFF' || char.IsWhiteSpace(content[start])))
+            {
+                start++;
+            }
+
+            int lineEnd = content.IndexOf('\n', start);
+            if (lineEnd < 0 || content.Substring(start, lineEnd - start).TrimEnd('\r', ' ', '\t') != "---")
+            {
+                return content;
+            }
+
+            int pos = lineEnd + 1;
+            while (pos < content.Length)
+            {
+                int next = content.IndexOf('\n', pos);
+                int end = next < 0 ? content.Length : next;
+                string line = content.Substring(pos, end - pos).TrimEnd('\r', ' ', '\t');
+                if (line == "---" || line == "...")
+                {
+                    return content.Substring(start, pos - start);
+                }
+
+                if (next < 0)
+                {
+                    break;
+                }
+
+                pos = next + 1;
+            }
+
+            return content;
         }
     }
 }
