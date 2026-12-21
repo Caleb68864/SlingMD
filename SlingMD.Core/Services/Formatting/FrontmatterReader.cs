@@ -210,13 +210,8 @@ namespace SlingMD.Outlook.Services.Formatting
                 start++;
             }
 
-            if (string.CompareOrdinal(content, start, "---", 0, 3) != 0)
-            {
-                return content;
-            }
-
             int lineEnd = content.IndexOf('\n', start);
-            if (lineEnd < 0)
+            if (lineEnd < 0 || content.Substring(start, lineEnd - start).TrimEnd('\r', ' ', '\t') != "---")
             {
                 return content;
             }

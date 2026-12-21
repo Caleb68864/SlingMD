@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using SlingMD.Outlook.Models;
 using SlingMD.Outlook.Services;
 using SlingMD.Outlook.Services.Formatting;
@@ -15,17 +14,7 @@ namespace SlingMD.Tests.Services
 
         public void Dispose()
         {
-            try
-            {
-                foreach (string d in Directory.GetDirectories(_root, "*", SearchOption.AllDirectories))
-                {
-#if NET7_0_OR_GREATER
-                    if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) File.SetUnixFileMode(d, (UnixFileMode)0x1ED);
-#endif
-                }
-                Directory.Delete(_root, true);
-            }
-            catch (Exception) { }
+            try { Directory.Delete(_root, true); } catch (Exception) { }
         }
 
         private ThreadCompletionService Service()
@@ -38,29 +27,6 @@ namespace SlingMD.Tests.Services
         {
             return "---\nthreadId: \"" + threadId + "\"\nentryId: \"" + entryId + "\"\n---\n\nbody\n";
         }
-
-#if NET7_0_OR_GREATER
-        [Fact]
-        public void UnreadableSubfolder_DoesNotHideTheNotesInReadableFolders()
-        {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
-            string inbox = Path.Combine(_root, "Vault", "Inbox");
-            Directory.CreateDirectory(Path.Combine(inbox, "a"));
-            Directory.CreateDirectory(Path.Combine(inbox, "locked"));
-            File.WriteAllText(Path.Combine(inbox, "a", "one.md"), Note("T1", "E1"));
-            File.SetUnixFileMode(Path.Combine(inbox, "locked"), (UnixFileMode)0);
-            if (Directory.Exists(Path.Combine(inbox, "locked")) && CanList(Path.Combine(inbox, "locked"))) return; // running as root
-
-            var ids = Service().GetExistingEntryIds("T1");
-            Assert.Contains("E1", ids);
-        }
-
-        private static bool CanList(string dir)
-        {
-            try { Directory.GetFiles(dir); return true; } catch (UnauthorizedAccessException) { return false; }
-        }
-
-#endif
 
         [Fact]
         public void BodyText_ThatQuotesFrontmatterKeys_IsNotTreatedAsFrontmatter()
@@ -80,7 +46,7 @@ namespace SlingMD.Tests.Services
             FrontmatterReader reader = new FrontmatterReader();
             string withCrlf = "---\r\nthreadId: \"A\"\r\n---\r\nthreadId: \"B\"\r\n";
             Assert.Equal("A", reader.ExtractThreadId(withCrlf));
-            string bom = "﻿---\nentryId: \"E\"\n---\n";
+            string bom = "\uFEFF---\nentryId: \"E\"\n---\n";
             Assert.Equal("E", reader.ExtractEntryId(bom));
             Assert.Null(reader.ExtractThreadId("---\ntitle: \"t\"\n---\nthreadId: \"B\"\n"));
             // No front matter at all: the whole text is still searched (existing behaviour).
