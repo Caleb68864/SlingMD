@@ -105,6 +105,72 @@ namespace SlingMD.Tests.Services
             }
         }
 
+        [Theory]
+        [InlineData("..")]
+        [InlineData(".")]
+        [InlineData("...")]
+        [InlineData("   ")]
+        [InlineData("..\\..\\evil.dll")]
+        [InlineData("../../evil.dll")]
+        [InlineData("con.txt")]
+        [InlineData("NUL")]
+        [InlineData("report.pdf.")]
+        [InlineData("report.pdf  ")]
+        public void HostileAttachmentNames_StayInTargetFolder_AndAreWindowsSafe(string hostile)
+        {
+            using (TemporaryVault vault = new TemporaryVault())
+            {
+                FakeEntry entry = new FakeEntry(hostile, new byte[] { 1 });
+                AttachmentInfo info = vault.Service.ProcessAttachments(() => new FakeSource(entry), vault.NotePath);
+                Assert.Single(info.SavedAttachments);
+                string saved = info.SavedAttachments[0].FullPath;
+                Assert.Equal(Path.GetFullPath(vault.InboxPath), Path.GetDirectoryName(Path.GetFullPath(saved)));
+                string name = info.SavedAttachments[0].Filename;
+                Assert.False(string.IsNullOrWhiteSpace(name));
+                Assert.NotEqual(".", name);
+                Assert.NotEqual("..", name);
+                Assert.False(name.EndsWith(".") || name.EndsWith(" "), "Windows drops a trailing dot or space: " + name);
+                Assert.False(SlingMD.Outlook.Services.Formatting.FileNameSanitizer.IsReservedDeviceName(name), name);
+            }
+        }
+
+        [Theory]
+        [InlineData(100)]
+        [InlineData(101)]
+        [InlineData(130)]
+        [InlineData(131)]
+        [InlineData(150)]
+        [InlineData(151)]
+        public void VeryLongAttachmentName_IsTruncatedWithoutSplittingASurrogatePair(int prefix)
+        {
+            using (TemporaryVault vault = new TemporaryVault())
+            {
+                string longName = new string('a', prefix) + string.Concat(Enumerable.Repeat("\U0001F600", 200)) + ".pdf";
+                FakeEntry entry = new FakeEntry(longName, new byte[] { 1 });
+                AttachmentInfo info = vault.Service.ProcessAttachments(() => new FakeSource(entry), vault.NotePath);
+                Assert.Single(info.SavedAttachments);
+                string name = info.SavedAttachments[0].Filename;
+                for (int i = 0; i < name.Length; i++)
+                {
+                    if (char.IsHighSurrogate(name[i])) { Assert.True(i + 1 < name.Length && char.IsLowSurrogate(name[i + 1]), "lone high surrogate"); i++; }
+                    else Assert.False(char.IsLowSurrogate(name[i]), "lone low surrogate");
+                }
+                Assert.EndsWith(".pdf", name);
+            }
+        }
+
+        [Fact]
+        public void HugeExtension_StillSavesInsideThePathBudget()
+        {
+            using (TemporaryVault vault = new TemporaryVault())
+            {
+                FakeEntry entry = new FakeEntry("report." + new string('x', 400), new byte[] { 1 });
+                AttachmentInfo info = vault.Service.ProcessAttachments(() => new FakeSource(entry), vault.NotePath);
+                Assert.Single(info.SavedAttachments);
+                Assert.True(info.SavedAttachments[0].FullPath.Length <= 240, "path " + info.SavedAttachments[0].FullPath.Length);
+            }
+        }
+
         private sealed class TemporaryVault : IDisposable
         {
             private readonly string _root = Path.Combine(Path.GetTempPath(), "SlingMD-attachment-tests-" + Guid.NewGuid().ToString("N"));

@@ -329,17 +329,28 @@ namespace SlingMD.Outlook.Services
                 string originalFilename = entry.FileName ?? "attachment";
                 string safeFilename = _fileService.CleanFileName(originalFilename);
 
-                // If CleanFileName returns empty, use default name
-                if (string.IsNullOrWhiteSpace(safeFilename))
+                // Windows drops trailing dots and spaces from a file name, so "report.pdf." would be
+                // saved as "report.pdf" while the link kept the dotted name; and a name made only of
+                // dots (".", "..") is not a file name at all. Trim first, then fall back to a default.
+                safeFilename = (safeFilename ?? string.Empty).TrimEnd('.', ' ');
+                string originalExt = Path.GetExtension((originalFilename ?? string.Empty).TrimEnd('.', ' '));
+                if (string.IsNullOrWhiteSpace(safeFilename) || safeFilename.Trim('.').Length == 0)
                 {
-                    string originalExt = Path.GetExtension(originalFilename);
-                    safeFilename = string.IsNullOrEmpty(originalExt) ? "attachment.dat" : $"attachment{originalExt}";
+                    safeFilename = IsPlausibleExtension(originalExt) ? "attachment" + originalExt : "attachment.dat";
                 }
 
                 // Validate path length (Windows has 260 char limit, use 240 for safety)
                 const int maxPathLength = 240;
                 string nameWithoutExt = Path.GetFileNameWithoutExtension(safeFilename);
                 string extension = Path.GetExtension(safeFilename);
+
+                // A "file extension" hundreds of characters long is just a dotted name; keep it from
+                // eating the whole path budget.
+                if (!IsPlausibleExtension(extension))
+                {
+                    nameWithoutExt = safeFilename;
+                    extension = ".dat";
+                }
 
                 // Calculate available space for filename
                 int folderPathLength = targetFolder.Length;
@@ -351,13 +362,17 @@ namespace SlingMD.Outlook.Services
                     availableForFilename = 10; // Minimum filename length
                 }
 
-                // Truncate filename if necessary
+                // Truncate filename if necessary (never through a surrogate pair, never leaving a trailing dot/space)
                 if (nameWithoutExt.Length > availableForFilename)
                 {
-                    nameWithoutExt = nameWithoutExt.Substring(0, availableForFilename);
-                    safeFilename = nameWithoutExt + extension;
-                    Logger.Instance.Warning($"Truncated attachment filename to {safeFilename} due to path length constraints.");
+                    nameWithoutExt = SurrogateSafe.Truncate(nameWithoutExt, availableForFilename).TrimEnd('.', ' ');
+                    if (nameWithoutExt.Length == 0)
+                    {
+                        nameWithoutExt = "attachment";
+                    }
+                    Logger.Instance.Warning($"Truncated attachment filename to {nameWithoutExt + extension} due to path length constraints.");
                 }
+                safeFilename = nameWithoutExt + extension;
 
                 // Handle filename conflicts by appending numbers (unit-tested helper).
                 string fullPath = _uniqueFilenameResolver.Resolve(targetFolder, safeFilename, File.Exists);
@@ -420,6 +435,12 @@ namespace SlingMD.Outlook.Services
                 Logger.Instance.Error($"Failed to save attachment {entry.FileName}: {ex.Message}", ex);
                 return null;
             }
+        }
+
+        /// <summary>An extension of 1-16 characters; anything longer is part of the name, not a file type.</summary>
+        private static bool IsPlausibleExtension(string extension)
+        {
+            return !string.IsNullOrEmpty(extension) && extension.Length <= 17;
         }
 
         /// <summary>
