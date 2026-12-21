@@ -68,7 +68,15 @@ namespace SlingMD.Outlook.Services.Formatting
 
                 reply = HtmlToMarkdownConverter.Convert(html.Substring(0, index), null);
                 // The separator line Outlook puts above the header adds nothing inside the callout.
-                quoted = LeadingRuleRegex.Replace(HtmlToMarkdownConverter.Convert(html.Substring(index), null), string.Empty);
+                quoted = HtmlToMarkdownConverter.Convert(html.Substring(index), null);
+                try
+                {
+                    quoted = LeadingRuleRegex.Replace(quoted, string.Empty);
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    // Keep the leading rule rather than fail the sling.
+                }
             }
             else
             {

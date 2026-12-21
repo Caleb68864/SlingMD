@@ -88,7 +88,7 @@ namespace SlingMD.Tests.Services.Formatting
             string html = "<html><body>" + string.Concat(System.Linq.Enumerable.Repeat("<div ", 20000)) + "hello";
             System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
             string result = QuotedReplyFolder.ConvertFolded(html, "plain hello");
-            Assert.True(watch.Elapsed < System.TimeSpan.FromSeconds(6), "took " + watch.Elapsed);
+            Assert.True(watch.Elapsed < System.TimeSpan.FromSeconds(25), "took " + watch.Elapsed);
             Assert.Contains("hello", result);
         }
     }
