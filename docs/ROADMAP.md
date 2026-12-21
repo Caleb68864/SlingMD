@@ -176,6 +176,8 @@ Left for AppointmentProcessor:
 - Not planned: `ContactProcessor` (bulk loop is COM reads), `ThisAddIn` composition.
 
 **Hardening, 2026-12-21.**
+- CI skips draft PRs (`ready_for_review` trigger, job `if` on draft) and cancels superseded PR runs.
+  Decided by agent (owner may revisit): stops failure emails from WIP pushes; open PRs as draft, `gh pr ready` to run CI.
 - ~~`FrontmatterReader` searched the whole note, so an email body that pastes another note's `threadId:`
   / `entryId:` lines was read as front matter (Complete Thread then treated the quoting note as a thread
   member and hid a missing email).~~ Fixed: `FrontmatterReader.Scope` limits the single-field reads to the
