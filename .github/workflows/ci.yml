@@ -5,10 +5,17 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# One run per PR branch at a time; pushes to main are never cancelled.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The pure helpers in SlingMD.Core, tested without Office or Visual Studio.
   core-tests:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
     steps:
@@ -23,6 +30,7 @@ jobs:
         run: dotnet test SlingMD.Core.Tests --logger "console;verbosity=normal"
 
   build-and-test:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: windows-2022
 
     steps:
