@@ -86,6 +86,7 @@
     <Compile Include="Models\AutoSlingRuleTests.cs" />
     <Compile Include="Models\WatchedFolderTests.cs" />
     <Compile Include="Services\AttachmentServiceTests.cs" />
+    <Compile Include="Services\AttachmentServiceSourceTests.cs" />
     <Compile Include="Services\FlagMonitorServiceTests.cs" />
     <Compile Include="Services\FileServiceTests.cs" />
     <Compile Include="Services\RuleEngineTests.cs" />
@@ -104,6 +105,7 @@
     <Compile Include="Services\CalendarFolderServiceTests.cs" />
     <Compile Include="Services\ContactProcessorTests.cs" />
     <Compile Include="Services\TaskServiceTests.cs" />
+    <Compile Include="Services\TaskServiceCoreTests.cs" />
     <Compile Include="Services\TemplateServiceTests.cs" />
     <Compile Include="Services\TemplateServiceAppointmentTests.cs" />
     <Compile Include="Services\ThreadServiceTests.cs" />

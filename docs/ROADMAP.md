@@ -166,6 +166,22 @@ Left for AppointmentProcessor:
     two new test files in `SlingMD.Tests.csproj`) and saving a real appointment, a recurring
     occurrence and one with attendees in Outlook.
 
+**Queue 2026-12-14 (`refactor/core-split-1214`), finished 2026-12-21 (PR #29).**
+- [x] 01 `TaskService` to Core + `TaskServiceOutlookExtensions`.
+- [x] 02 `ThreadCompletionService` to Core (+ `IsMissing`) + extension.
+- [x] 03 `AttachmentService` to Core behind `IAttachmentSource`/`IAttachmentEntry` + `OutlookAttachmentSource`.
+- Audited by hand 2026-12-21 (no Codex): the Windows CI job caught a missing `using SlingMD.Outlook.Models`
+  in `TaskServiceOutlookExtensions` (CS0246), fixed; CI (MSBuild + VSTest) is the check for the csproj edits.
+- Still needs Windows by hand: one sling with a task and attachments, a Complete Thread run.
+- Not planned: `ContactProcessor` (bulk loop is COM reads), `ThisAddIn` composition.
+
+**Hardening, 2026-12-21.**
+- ~~Attachment names `.`, `..`, `...` were dropped (attachment lost), `report.pdf.` was saved without its
+  dot while the link kept it, a 400-character "extension" used up the whole path budget (attachment lost),
+  and the truncation could cut a surrogate pair.~~ Fixed in `AttachmentService.SaveAttachment`;
+  `AttachmentServiceSourceTests` (8 cases fail on the old code).
+
+
 **Order for the big four**, each pinned by Linux characterization tests of the engine before the
 Outlook class is cut down:
 

@@ -297,7 +297,8 @@
     <Compile Include="Services\AppointmentProcessor.cs" />
     <Compile Include="Services\CalendarFolderService.cs" />
     <Compile Include="Services\ContactProcessor.cs" />
-    <Compile Include="Services\AttachmentService.cs" />
+    <Compile Include="Services\AttachmentServiceOutlookExtensions.cs" />
+    <Compile Include="Services\OutlookAttachmentSource.cs" />
     <Compile Include="Services\ContactServiceOutlookExtensions.cs" />
     <Compile Include="Services\DialogContactMatchPrompt.cs" />
     <Compile Include="Services\EmailProcessor.cs" />
@@ -357,9 +358,9 @@
     <Compile Include="Services\ToastFormNotifier.cs" />
     <Compile Include="Services\DialogEmailPrompts.cs" />
     <Compile Include="Services\SupportService.cs" />
-    <Compile Include="Services\TaskService.cs" />
+    <Compile Include="Services\TaskServiceOutlookExtensions.cs" />
     <Compile Include="Services\ConversationIdReader.cs" />
-    <Compile Include="Services\ThreadCompletionService.cs" />
+    <Compile Include="Services\ThreadCompletionServiceOutlookExtensions.cs" />
     <Compile Include="ThisAddIn.cs">
       <SubType>Code</SubType>
     </Compile>

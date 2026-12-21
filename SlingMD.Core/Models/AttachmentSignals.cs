@@ -4,7 +4,7 @@ namespace SlingMD.Outlook.Models
     /// MAPI-derived signals used to classify an attachment as inline (part of the
     /// rendered HTML body) versus a real, user-facing attachment.
     /// </summary>
-    internal struct AttachmentSignals
+    public struct AttachmentSignals
     {
         public bool IsEmbeddedItem;
         public bool IsHidden;

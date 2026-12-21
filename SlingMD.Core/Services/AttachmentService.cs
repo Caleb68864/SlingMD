@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using Microsoft.Office.Interop.Outlook;
 using SlingMD.Outlook.Infrastructure;
 using SlingMD.Outlook.Models;
 using SlingMD.Outlook.Helpers;
@@ -36,16 +35,16 @@ namespace SlingMD.Outlook.Services
         /// <param name="mail">The email containing attachments.</param>
         /// <param name="noteFilePath">Full path to the markdown note file.</param>
         /// <returns>Information about processed attachments.</returns>
-        public AttachmentInfo ProcessAttachments(MailItem mail, string noteFilePath)
+        public AttachmentInfo ProcessAttachments(Func<IAttachmentSource> openSource, string noteFilePath)
         {
             AttachmentInfo info = new AttachmentInfo();
 
-            Attachments attachments = null;
+            IAttachmentSource source = null;
             string targetFolder = null;
             try
             {
-                attachments = mail.Attachments;
-                info.TotalCount = attachments.Count;
+                source = openSource();
+                info.TotalCount = source.Count;
 
                 if (info.TotalCount == 0)
                 {
@@ -57,20 +56,20 @@ namespace SlingMD.Outlook.Services
                 _fileService.EnsureDirectoryExists(targetFolder);
 
                 // Process each attachment
-                for (int i = 1; i <= attachments.Count; i++)
+                for (int i = 1; i <= source.Count; i++)
                 {
-                    Attachment attachment = null;
+                    IAttachmentEntry entry = null;
                     try
                     {
-                        attachment = attachments[i];
-                        AttachmentSignals signals = ReadSignals(attachment);
+                        entry = source.Open(i);
+                        AttachmentSignals signals = entry.ReadSignals();
                         bool isInline = ClassifyFromSignals(signals);
                         bool shouldSave = ShouldSave(isInline, _settings);
 
                         SavedAttachment saved = null;
                         if (shouldSave)
                         {
-                            saved = SaveAttachment(attachment, targetFolder, isInline);
+                            saved = SaveAttachment(entry, targetFolder, isInline);
                             if (saved != null)
                             {
                                 saved.ContentId = signals.ContentId;
@@ -78,7 +77,7 @@ namespace SlingMD.Outlook.Services
                             }
                         }
 
-                        Logger.Instance.Debug($"Attachment '{attachment.FileName}' classified as {(isInline ? "inline" : "real")}; {(saved != null ? "saved" : "skipped")}.");
+                        Logger.Instance.Debug($"Attachment '{entry.FileName}' classified as {(isInline ? "inline" : "real")}; {(saved != null ? "saved" : "skipped")}.");
                     }
                     catch (System.Exception ex)
                     {
@@ -86,10 +85,10 @@ namespace SlingMD.Outlook.Services
                     }
                     finally
                     {
-                        // Release individual Attachment COM object
-                        if (attachment != null)
+                        // Release individual attachment entry
+                        if (entry != null)
                         {
-                            System.Runtime.InteropServices.Marshal.ReleaseComObject(attachment);
+                            entry.Dispose();
                         }
                     }
                 }
@@ -100,10 +99,10 @@ namespace SlingMD.Outlook.Services
             }
             finally
             {
-                // Release Attachments collection COM object
-                if (attachments != null)
+                // Release attachment source before removing an empty folder.
+                if (source != null)
                 {
-                    System.Runtime.InteropServices.Marshal.ReleaseComObject(attachments);
+                    source.Dispose();
                 }
 
                 RemoveEmptyNoteFolder(targetFolder);
@@ -270,79 +269,6 @@ namespace SlingMD.Outlook.Services
         }
 
         /// <summary>
-        /// Reads MAPI signals from an attachment's COM object. Each read is isolated in
-        /// its own try/catch so a single unsupported property leaves that field at its default
-        /// instead of failing the whole read.
-        /// </summary>
-        internal AttachmentSignals ReadSignals(Attachment attachment)
-        {
-            AttachmentSignals signals = new AttachmentSignals();
-
-            try
-            {
-                signals.IsEmbeddedItem = attachment.Type == OlAttachmentType.olEmbeddeditem;
-            }
-            catch (System.Exception ex)
-            {
-                Logger.Instance.Debug($"AttachmentService.ReadSignals: could not read attachment Type: {ex.Message}");
-            }
-
-            // attachment.PropertyAccessor mints a COM object; obtain it once, reuse it for all three
-            // MAPI reads, and release it — the previous code accessed it three times (leaking two)
-            // and swallowed every failure with a bare catch (hiding Convert/COM diagnostics).
-            PropertyAccessor pa = null;
-            try
-            {
-                pa = attachment.PropertyAccessor;
-            }
-            catch (System.Exception ex)
-            {
-                Logger.Instance.Debug($"AttachmentService.ReadSignals: PropertyAccessor unavailable: {ex.Message}");
-            }
-
-            if (pa != null)
-            {
-                try
-                {
-                    object hidden = pa.GetProperty(MapiPropertyTags.PrAttachHidden);
-                    signals.IsHidden = hidden != null && Convert.ToBoolean(hidden);
-                }
-                catch (System.Exception ex)
-                {
-                    Logger.Instance.Debug($"AttachmentService.ReadSignals: PrAttachHidden unavailable: {ex.Message}");
-                }
-
-                try
-                {
-                    object flags = pa.GetProperty(MapiPropertyTags.PrAttachFlags);
-                    if (flags != null)
-                    {
-                        int flagsValue = Convert.ToInt32(flags);
-                        signals.HasMhtmlRef = (flagsValue & 0x4) != 0;
-                    }
-                }
-                catch (System.Exception ex)
-                {
-                    Logger.Instance.Debug($"AttachmentService.ReadSignals: PrAttachFlags unavailable: {ex.Message}");
-                }
-
-                try
-                {
-                    object contentId = pa.GetProperty(MapiPropertyTags.PrAttachContentId);
-                    signals.ContentId = contentId?.ToString();
-                }
-                catch (System.Exception ex)
-                {
-                    Logger.Instance.Debug($"AttachmentService.ReadSignals: PrAttachContentId unavailable: {ex.Message}");
-                }
-
-                System.Runtime.InteropServices.Marshal.ReleaseComObject(pa);
-            }
-
-            return signals;
-        }
-
-        /// <summary>
         /// Pure classification: determines whether an attachment is inline based on its
         /// previously-read MAPI signals.
         /// </summary>
@@ -396,24 +322,38 @@ namespace SlingMD.Outlook.Services
         /// <summary>
         /// Saves an attachment to disk and returns information about the saved file.
         /// </summary>
-        private SavedAttachment SaveAttachment(Attachment attachment, string targetFolder, bool isInline)
+        private SavedAttachment SaveAttachment(IAttachmentEntry entry, string targetFolder, bool isInline)
         {
             try
             {
-                string originalFilename = attachment.FileName ?? "attachment";
+                string originalFilename = entry.FileName ?? "attachment";
                 string safeFilename = _fileService.CleanFileName(originalFilename);
 
-                // If CleanFileName returns empty, use default name
-                if (string.IsNullOrWhiteSpace(safeFilename))
+                // Windows drops trailing dots and spaces from a file name, so "report.pdf." would be
+                // saved as "report.pdf" while the link kept the dotted name; and a name made only of
+                // dots (".", "..") is not a file name at all. Trim first, then fall back to a default.
+                safeFilename = (safeFilename ?? string.Empty).TrimEnd('.', ' ');
+                if (string.IsNullOrWhiteSpace(safeFilename) || safeFilename.Trim('.').Length == 0)
                 {
-                    string originalExt = Path.GetExtension(originalFilename);
-                    safeFilename = string.IsNullOrEmpty(originalExt) ? "attachment.dat" : $"attachment{originalExt}";
+                    // Take the extension from the cleaned original (Path.GetExtension throws on net472 for
+                    // characters like " < > |), and keep it only if it is plain letters and digits.
+                    string originalExt = Path.GetExtension(_fileService.CleanFileName(originalFilename ?? string.Empty).TrimEnd('.', ' '));
+                    bool plainExt = IsPlausibleExtension(originalExt) && originalExt.Skip(1).All(char.IsLetterOrDigit);
+                    safeFilename = plainExt ? "attachment" + originalExt : "attachment.dat";
                 }
 
                 // Validate path length (Windows has 260 char limit, use 240 for safety)
                 const int maxPathLength = 240;
                 string nameWithoutExt = Path.GetFileNameWithoutExtension(safeFilename);
                 string extension = Path.GetExtension(safeFilename);
+
+                // A "file extension" hundreds of characters long is just a dotted name; keep it from
+                // eating the whole path budget.
+                if (extension.Length > 17)
+                {
+                    nameWithoutExt = safeFilename;
+                    extension = ".dat";
+                }
 
                 // Calculate available space for filename
                 int folderPathLength = targetFolder.Length;
@@ -425,13 +365,17 @@ namespace SlingMD.Outlook.Services
                     availableForFilename = 10; // Minimum filename length
                 }
 
-                // Truncate filename if necessary
+                // Truncate filename if necessary (never through a surrogate pair, never leaving a trailing dot/space)
                 if (nameWithoutExt.Length > availableForFilename)
                 {
-                    nameWithoutExt = nameWithoutExt.Substring(0, availableForFilename);
-                    safeFilename = nameWithoutExt + extension;
-                    Logger.Instance.Warning($"Truncated attachment filename to {safeFilename} due to path length constraints.");
+                    nameWithoutExt = SurrogateSafe.Truncate(nameWithoutExt, availableForFilename).TrimEnd('.', ' ');
+                    if (nameWithoutExt.Length == 0)
+                    {
+                        nameWithoutExt = "attachment";
+                    }
+                    Logger.Instance.Warning($"Truncated attachment filename to {nameWithoutExt + extension} due to path length constraints.");
                 }
+                safeFilename = nameWithoutExt + extension;
 
                 // Handle filename conflicts by appending numbers (unit-tested helper).
                 string fullPath = _uniqueFilenameResolver.Resolve(targetFolder, safeFilename, File.Exists);
@@ -450,7 +394,7 @@ namespace SlingMD.Outlook.Services
                 {
                     try
                     {
-                        attachment.SaveAsFile(fullPath);
+                        entry.SaveAsFile(fullPath);
                         saved = true;
                     }
                     catch (System.IO.IOException ex) when (ex.Message.Contains("already exists") || ex.HResult == -2147024816)
@@ -491,9 +435,15 @@ namespace SlingMD.Outlook.Services
             }
             catch (System.Exception ex)
             {
-                Logger.Instance.Error($"Failed to save attachment {attachment.FileName}: {ex.Message}", ex);
+                Logger.Instance.Error($"Failed to save attachment {entry.FileName}: {ex.Message}", ex);
                 return null;
             }
+        }
+
+        /// <summary>An extension of 1-16 characters; anything longer is part of the name, not a file type.</summary>
+        private static bool IsPlausibleExtension(string extension)
+        {
+            return !string.IsNullOrEmpty(extension) && extension.Length > 1 && extension.Length <= 17;
         }
 
         /// <summary>
