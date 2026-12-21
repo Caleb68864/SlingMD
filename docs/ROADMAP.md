@@ -176,6 +176,11 @@ Left for AppointmentProcessor:
 - Not planned: `ContactProcessor` (bulk loop is COM reads), `ThisAddIn` composition.
 
 **Hardening, 2026-12-21.**
+- ~~`HtmlToMarkdownConverter` regexes had no timeout; unclosed markup went quadratic (5,000 repeats of
+  `<a href=x>` took 17 s, `<h1>` 8 s, `<b>` 11 s, `<blockquote>`/`<li>` over 40 s) on Outlook's UI thread
+  while slinging.~~ Fixed: every pattern has a 1 s timeout; on timeout the plain-text body is used, or a
+  regex-free tag strip. Tests in `HtmlToMarkdownConverterTests`. Left: `BodyCleanerService`, `QuotedReplyFolder`
+  and other Core regexes over mail text were not audited for the same shape.
 - CI skips draft PRs (`ready_for_review` trigger, job `if` on draft) and cancels superseded PR runs.
   Decided by agent (owner may revisit): stops failure emails from WIP pushes; open PRs as draft, `gh pr ready` to run CI.
 - ~~`FrontmatterReader` searched the whole note, so an email body that pastes another note's `threadId:`

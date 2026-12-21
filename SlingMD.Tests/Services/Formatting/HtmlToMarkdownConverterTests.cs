@@ -176,5 +176,26 @@ namespace SlingMD.Tests.Services.Formatting
         {
             Assert.Equal("https://example.com/?url=x", HtmlToMarkdownConverter.UnwrapSafeLink("https://example.com/?url=x"));
         }
+
+        // Unclosed lazy patterns go quadratic: 5,000 repeats took 17 s ("<a href=x>") to over 40 s
+        // ("<blockquote>") before the per-pattern match timeout.
+        [Theory]
+        [InlineData("<a href=x>")]
+        [InlineData("<blockquote>")]
+        [InlineData("<h1>")]
+        public void Convert_PathologicalUnclosedMarkup_FinishesQuicklyAndKeepsTheText(string unit)
+        {
+            string html = "<html><body>" + new string('z', 3) + string.Concat(System.Linq.Enumerable.Repeat(unit, 5000)) + "hello world";
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+            string result = HtmlToMarkdownConverter.Convert(html, null);
+            Assert.True(watch.Elapsed < System.TimeSpan.FromSeconds(10), "took " + watch.Elapsed);
+            Assert.Contains("hello world", result);
+        }
+
+        [Fact]
+        public void StripTagsLinear_RemovesTags_AndKeepsAnUnclosedAngleBracketAsText()
+        {
+            Assert.Equal("a b & c < d", HtmlToMarkdownConverter.StripTagsLinear("<p>a <b>b</b> &amp; c < d"));
+        }
     }
 }
