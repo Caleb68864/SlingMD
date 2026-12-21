@@ -16,31 +16,34 @@ namespace SlingMD.Outlook.Services.Formatting
     {
         public const string CalloutTitle = "Earlier messages";
 
+        /// <summary>Marker patterns rescan to the end of the body on unclosed tags ("&lt;div " repeated took minutes).</summary>
+        private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
+
         private const RegexOptions HtmlOptions = RegexOptions.IgnoreCase | RegexOptions.Singleline;
 
         private static readonly Regex[] HtmlMarkers =
         {
             // Outlook on the web / new Outlook: marker div placed right before the reply header.
-            new Regex(@"<div\b[^>]*\bid\s*=\s*[""']?appendonsend\b", HtmlOptions),
+            new Regex(@"<div\b[^>]*\bid\s*=\s*[""']?appendonsend\b", HtmlOptions, MatchTimeout),
             // Outlook reply/forward header, usually preceded by a separator line.
-            new Regex(@"(?:<hr\b[^>]*>\s*)?<div\b[^>]*\bid\s*=\s*[""']?divRplyFwdMsg\b", HtmlOptions),
+            new Regex(@"(?:<hr\b[^>]*>\s*)?<div\b[^>]*\bid\s*=\s*[""']?divRplyFwdMsg\b", HtmlOptions, MatchTimeout),
             // Outlook desktop: the thin top border above "From: … Sent: …".
-            new Regex(@"<div\b[^>]*border-top\s*:\s*solid\s+#(?:E1E1E1|B5C4DF)\b[^>]*>", HtmlOptions),
+            new Regex(@"<div\b[^>]*border-top\s*:\s*solid\s+#(?:E1E1E1|B5C4DF)\b[^>]*>", HtmlOptions, MatchTimeout),
             // Gmail.
-            new Regex(@"<div\b[^>]*\bclass\s*=\s*[""']?[^""'>]*\bgmail_quote\b", HtmlOptions),
+            new Regex(@"<div\b[^>]*\bclass\s*=\s*[""']?[^""'>]*\bgmail_quote\b", HtmlOptions, MatchTimeout),
             // Apple Mail and others.
-            new Regex(@"<blockquote\b[^>]*\btype\s*=\s*[""']?cite\b", HtmlOptions)
+            new Regex(@"<blockquote\b[^>]*\btype\s*=\s*[""']?cite\b", HtmlOptions, MatchTimeout)
         };
 
         private static readonly Regex[] TextMarkers =
         {
-            new Regex(@"^[ \t]*-{2,}[ \t]*Original Message[ \t]*-{2,}[ \t]*\r?$", RegexOptions.IgnoreCase | RegexOptions.Multiline),
-            new Regex(@"^[ \t]*From:[ \t].+\r?\n[ \t]*(?:Sent|Date):[ \t]", RegexOptions.IgnoreCase | RegexOptions.Multiline),
-            new Regex(@"^[ \t]*On[ \t].+wrote:[ \t]*\r?$", RegexOptions.IgnoreCase | RegexOptions.Multiline)
+            new Regex(@"^[ \t]*-{2,}[ \t]*Original Message[ \t]*-{2,}[ \t]*\r?$", RegexOptions.IgnoreCase | RegexOptions.Multiline, MatchTimeout),
+            new Regex(@"^[ \t]*From:[ \t].+\r?\n[ \t]*(?:Sent|Date):[ \t]", RegexOptions.IgnoreCase | RegexOptions.Multiline, MatchTimeout),
+            new Regex(@"^[ \t]*On[ \t].+wrote:[ \t]*\r?$", RegexOptions.IgnoreCase | RegexOptions.Multiline, MatchTimeout)
         };
 
-        private static readonly Regex BodyOpenRegex = new Regex(@"<body\b[^>]*>", HtmlOptions);
-        private static readonly Regex LeadingRuleRegex = new Regex(@"\A(?:\s*---\s*)+");
+        private static readonly Regex BodyOpenRegex = new Regex(@"<body\b[^>]*>", HtmlOptions, MatchTimeout);
+        private static readonly Regex LeadingRuleRegex = new Regex(@"\A(?:\s*---\s*)+", RegexOptions.None, MatchTimeout);
 
         /// <summary>
         /// Converts the email to Markdown like <see cref="HtmlToMarkdownConverter.Convert"/>, but with the
@@ -65,7 +68,15 @@ namespace SlingMD.Outlook.Services.Formatting
 
                 reply = HtmlToMarkdownConverter.Convert(html.Substring(0, index), null);
                 // The separator line Outlook puts above the header adds nothing inside the callout.
-                quoted = LeadingRuleRegex.Replace(HtmlToMarkdownConverter.Convert(html.Substring(index), null), string.Empty);
+                quoted = HtmlToMarkdownConverter.Convert(html.Substring(index), null);
+                try
+                {
+                    quoted = LeadingRuleRegex.Replace(quoted, string.Empty);
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    // Keep the leading rule rather than fail the sling.
+                }
             }
             else
             {
@@ -103,18 +114,37 @@ namespace SlingMD.Outlook.Services.Formatting
 
         private static int StartOfBody(string html)
         {
-            Match body = BodyOpenRegex.Match(html);
-            return body.Success ? body.Index + body.Length : 0;
+            try
+            {
+                Match body = BodyOpenRegex.Match(html);
+                return body.Success ? body.Index + body.Length : 0;
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return 0;
+            }
         }
 
         private static int FindEarliest(string input, Regex[] markers, int startAt)
         {
-            return markers
-                .Select(marker => marker.Match(input, startAt))
-                .Where(match => match.Success)
-                .Select(match => match.Index)
-                .DefaultIfEmpty(-1)
-                .Min();
+            // A marker that times out counts as not found, so the email is converted without folding.
+            int earliest = -1;
+            foreach (Regex marker in markers)
+            {
+                try
+                {
+                    Match match = marker.Match(input, startAt);
+                    if (match.Success && (earliest < 0 || match.Index < earliest))
+                    {
+                        earliest = match.Index;
+                    }
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                }
+            }
+
+            return earliest;
         }
     }
 }

@@ -80,5 +80,16 @@ namespace SlingMD.Tests.Services.Formatting
                 "Ok\n\n> [!quote]- Earlier messages\n> On Mon, Sep 1, 2026 at 9:00 AM Sara <s@x.com> wrote:\n> > hi",
                 QuotedReplyFolder.ConvertFolded(string.Empty, text));
         }
+
+        // "<div" repeated with no closing ">" makes every marker pattern rescan to the end of the body.
+        [Fact]
+        public void ConvertFolded_UnclosedDivs_FinishesQuickly()
+        {
+            string html = "<html><body>" + string.Concat(System.Linq.Enumerable.Repeat("<div ", 20000)) + "hello";
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+            string result = QuotedReplyFolder.ConvertFolded(html, "plain hello");
+            Assert.True(watch.Elapsed < System.TimeSpan.FromSeconds(25), "took " + watch.Elapsed);
+            Assert.Contains("hello", result);
+        }
     }
 }
