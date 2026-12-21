@@ -178,8 +178,8 @@ Left for AppointmentProcessor:
 **Hardening, 2026-12-21.**
 - ~~`HtmlToMarkdownConverter` regexes had no timeout; unclosed markup went quadratic (5,000 repeats of
   `<a href=x>` took 17 s, `<h1>` 8 s, `<b>` 11 s, `<blockquote>`/`<li>` over 40 s) on Outlook's UI thread
-  while slinging.~~ Fixed: every pattern has a 1 s timeout; on timeout the plain-text body is used, or a
-  regex-free tag strip. Tests in `HtmlToMarkdownConverterTests`. Left: `BodyCleanerService`, `QuotedReplyFolder`
+  while slinging.~~ Fixed: every pattern has a 1 s per-match timeout (the clock restarts per match, so a huge body of many slow matches can still be slow); on timeout the plain-text body is used, or a
+  regex-free tag strip. Tests in `HtmlToMarkdownConverterTests`. Left: `QuotedReplyFolder` passes no plain text, so a timeout there uses the tag strip (script/style text kept); `BodyCleanerService`, `QuotedReplyFolder`
   and other Core regexes over mail text were not audited for the same shape.
 - CI skips draft PRs (`ready_for_review` trigger, job `if` on draft) and cancels superseded PR runs.
   Decided by agent (owner may revisit): stops failure emails from WIP pushes; open PRs as draft, `gh pr ready` to run CI.

@@ -16,10 +16,11 @@ namespace SlingMD.Outlook.Services.Formatting
     internal static class HtmlToMarkdownConverter
     {
         /// <summary>
-        /// Upper bound for any single pattern. Several of the patterns are lazy (<c>.*?</c>) and, on
+        /// Upper bound for any single regex match (the clock restarts for each match inside a Replace). Several of the patterns are lazy (<c>.*?</c>) and, on
         /// malformed markup with many unclosed tags, go quadratic: 5,000 repeats of an unclosed
         /// <c>&lt;a href=x&gt;</c> took 17 s and the same of <c>&lt;blockquote&gt;</c> over 40 s on the UI thread.
-        /// Real mail finishes in milliseconds, so one second per pattern is generous.
+        /// Real mail finishes in milliseconds, so one second is generous. A very large body made of many
+        /// slow-but-not-timing-out matches can still take longer; the common malformed cases do time out.
         /// </summary>
         private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
 
@@ -127,6 +128,13 @@ namespace SlingMD.Outlook.Services.Formatting
                     int close = html.IndexOf('>', i);
                     if (close >= 0)
                     {
+                        // Block-level tags become line breaks so paragraphs do not run together.
+                        string tag = html.Substring(i + 1, Math.Min(close - i - 1, 6)).TrimStart('/').ToLowerInvariant();
+                        if (tag.StartsWith("p") || tag.StartsWith("div") || tag.StartsWith("br") || tag.StartsWith("li") || tag.StartsWith("tr") || tag.StartsWith("h"))
+                        {
+                            text.Append('\n');
+                        }
+
                         i = close + 1;
                         continue;
                     }

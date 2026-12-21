@@ -182,14 +182,27 @@ namespace SlingMD.Tests.Services.Formatting
         [Theory]
         [InlineData("<a href=x>")]
         [InlineData("<blockquote>")]
-        [InlineData("<h1>")]
+        [InlineData("<b>")]
         public void Convert_PathologicalUnclosedMarkup_FinishesQuicklyAndKeepsTheText(string unit)
         {
             string html = "<html><body>" + new string('z', 3) + string.Concat(System.Linq.Enumerable.Repeat(unit, 5000)) + "hello world";
             System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
             string result = HtmlToMarkdownConverter.Convert(html, null);
-            Assert.True(watch.Elapsed < System.TimeSpan.FromSeconds(10), "took " + watch.Elapsed);
+            Assert.True(watch.Elapsed < System.TimeSpan.FromSeconds(6), "took " + watch.Elapsed);
             Assert.Contains("hello world", result);
+        }
+
+        [Fact]
+        public void Convert_PathologicalMarkup_UsesThePlainTextBodyWhenThereIsOne()
+        {
+            string html = "<html><body>" + string.Concat(System.Linq.Enumerable.Repeat("<blockquote>", 5000));
+            Assert.Equal("the plain body", HtmlToMarkdownConverter.Convert(html, "the plain body"));
+        }
+
+        [Fact]
+        public void StripTagsLinear_KeepsParagraphsApart()
+        {
+            Assert.Equal("a\n\nb".Replace("\n\n", "\n"), HtmlToMarkdownConverter.StripTagsLinear("<p>a</p><p>b</p>").Replace("\n\n", "\n"));
         }
 
         [Fact]
