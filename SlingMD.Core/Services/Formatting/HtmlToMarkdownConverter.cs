@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using SlingMD.Outlook.Helpers;
 
 namespace SlingMD.Outlook.Services.Formatting
 {
@@ -14,69 +15,78 @@ namespace SlingMD.Outlook.Services.Formatting
     /// </summary>
     internal static class HtmlToMarkdownConverter
     {
+        /// <summary>
+        /// Upper bound for any single regex match (the clock restarts for each match inside a Replace). Several of the patterns are lazy (<c>.*?</c>) and, on
+        /// malformed markup with many unclosed tags, go quadratic: 5,000 repeats of an unclosed
+        /// <c>&lt;a href=x&gt;</c> took 17 s and the same of <c>&lt;blockquote&gt;</c> over 40 s on the UI thread.
+        /// Real mail finishes in milliseconds, so one second is generous. A very large body made of many
+        /// slow-but-not-timing-out matches can still take longer; the common malformed cases do time out.
+        /// </summary>
+        private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
+
         private const RegexOptions HtmlOptions = RegexOptions.IgnoreCase | RegexOptions.Singleline;
-        private static readonly Regex CommentRegex = new Regex(@"<!--.*?-->", HtmlOptions);
+        private static readonly Regex CommentRegex = new Regex(@"<!--.*?-->", HtmlOptions, MatchTimeout);
         private static readonly Regex NonContentElementRegex = new Regex(
             @"<(head|style|script|noscript|template)\b[^>]*>.*?</\1\s*>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex BodyRegex = new Regex(
             @"<body\b[^>]*>(.*?)</body\s*>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex ImageRegex = new Regex(
             @"<img\b[^>]*?/?>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex AnchorRegex = new Regex(
             @"<a\b[^>]*?\bhref\s*=\s*(?:(?:""([^""]*)"")|(?:'([^']*)')|([^\s>]+))[^>]*>(.*?)</a\s*>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex HeadingRegex = new Regex(
             @"<h([1-6])\b[^>]*>(.*?)</h\1\s*>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex ListItemRegex = new Regex(
             @"<li\b[^>]*>(.*?)</li\s*>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex BlockquoteRegex = new Regex(
             @"<blockquote\b[^>]*>(.*?)</blockquote\s*>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex LineBreakRegex = new Regex(
             @"<br\b[^>]*/?>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex HorizontalRuleRegex = new Regex(
             @"<hr\b[^>]*/?>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         // td/th are listed for tables the table pass couldn't parse (unclosed markup), so their
         // cells still don't run together.
         private static readonly Regex BlockOpeningRegex = new Regex(
             @"<(?:p|div|section|article|header|footer|address|figure|figcaption|table|thead|tbody|tfoot|tr|td|th|ul|ol)\b[^>]*>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex BlockClosingRegex = new Regex(
             @"</(?:p|div|section|article|header|footer|address|figure|figcaption|table|thead|tbody|tfoot|tr|td|th|ul|ol)\s*>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         // Innermost table first: the body may not contain another <table>.
         private static readonly Regex InnermostTableRegex = new Regex(
             @"<table\b[^>]*>((?:(?!<table\b).)*?)</table\s*>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex TableRowRegex = new Regex(
             @"<tr\b[^>]*>(.*?)</tr\s*>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex TableCellRegex = new Regex(
             @"<t([dh])\b[^>]*>(.*?)</t[dh]\s*>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex SafeLinksRegex = new Regex(
             @"^https?://[^/?#]*\.safelinks\.protection\.outlook\.com/[^?#]*\?(?:[^#]*?&)?url=([^&#]+)",
             RegexOptions.IgnoreCase);
         private static readonly Regex StrongRegex = new Regex(
             @"<(?:strong|b)\b[^>]*>(.*?)</(?:strong|b)\s*>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex EmphasisRegex = new Regex(
             @"<(?:em|i)\b[^>]*>(.*?)</(?:em|i)\s*>",
-            HtmlOptions);
+            HtmlOptions, MatchTimeout);
         private static readonly Regex AttributeRegex = new Regex(
             @"(?<![A-Za-z0-9_-])(?<name>[A-Za-z_:][A-Za-z0-9_.:-]*)\s*=\s*(?:(?:""(?<double>[^""]*)"")|(?:'(?<single>[^']*)')|(?<unquoted>[^\s>]+))",
-            HtmlOptions);
-        private static readonly Regex TagRegex = new Regex(@"<[^>]*>", HtmlOptions);
-        private static readonly Regex RepeatedBlankLineRegex = new Regex(@"\n{3,}", RegexOptions.None);
-        private static readonly Regex TrailingWhitespaceRegex = new Regex(@"[ \t]+\n", RegexOptions.None);
-        private static readonly Regex RepeatedHorizontalWhitespaceRegex = new Regex(@"[ \t]{2,}", RegexOptions.None);
+            HtmlOptions, MatchTimeout);
+        private static readonly Regex TagRegex = new Regex(@"<[^>]*>", HtmlOptions, MatchTimeout);
+        private static readonly Regex RepeatedBlankLineRegex = new Regex(@"\n{3,}", RegexOptions.None, MatchTimeout);
+        private static readonly Regex TrailingWhitespaceRegex = new Regex(@"[ \t]+\n", RegexOptions.None, MatchTimeout);
+        private static readonly Regex RepeatedHorizontalWhitespaceRegex = new Regex(@"[ \t]{2,}", RegexOptions.None, MatchTimeout);
 
         /// <summary>
         /// Converts an HTML email body to Markdown. Plain text is returned when HTML is absent or
@@ -89,10 +99,55 @@ namespace SlingMD.Outlook.Services.Formatting
                 return plainTextFallback ?? string.Empty;
             }
 
-            string markdown = ConvertHtml(html);
+            string markdown;
+            try
+            {
+                markdown = ConvertHtml(html);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // Pathological markup: keep the plain-text body if there is one, else strip tags without regexes.
+                Logger.Instance.Warning("HtmlToMarkdownConverter: pattern timed out on malformed HTML, using a plain-text fallback.");
+                return string.IsNullOrWhiteSpace(plainTextFallback) ? StripTagsLinear(html) : plainTextFallback;
+            }
+
             return string.IsNullOrWhiteSpace(markdown)
                 ? (plainTextFallback ?? string.Empty)
                 : markdown;
+        }
+
+        /// <summary>Removes <c>&lt;...&gt;</c> runs in one pass; an unclosed '&lt;' keeps the rest as text.</summary>
+        internal static string StripTagsLinear(string html)
+        {
+            System.Text.StringBuilder text = new System.Text.StringBuilder(html.Length);
+            int i = 0;
+            while (i < html.Length)
+            {
+                if (html[i] == '<')
+                {
+                    int close = html.IndexOf('>', i);
+                    if (close >= 0)
+                    {
+                        // Block-level tags become line breaks so paragraphs do not run together.
+                        string tag = html.Substring(i + 1, Math.Min(close - i - 1, 6)).TrimStart('/').ToLowerInvariant();
+                        if (tag.StartsWith("p") || tag.StartsWith("div") || tag.StartsWith("br") || tag.StartsWith("li") || tag.StartsWith("tr") || tag.StartsWith("h"))
+                        {
+                            text.Append('\n');
+                        }
+
+                        i = close + 1;
+                        continue;
+                    }
+
+                    text.Append(html, i, html.Length - i);
+                    break;
+                }
+
+                text.Append(html[i]);
+                i++;
+            }
+
+            return System.Net.WebUtility.HtmlDecode(text.ToString()).Trim();
         }
 
         private static string ConvertHtml(string html)
