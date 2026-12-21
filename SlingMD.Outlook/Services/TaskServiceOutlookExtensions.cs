@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Office.Interop.Outlook;
+using SlingMD.Outlook.Models;
 
 namespace SlingMD.Outlook.Services
 {
