@@ -176,6 +176,9 @@ Left for AppointmentProcessor:
 - Not planned: `ContactProcessor` (bulk loop is COM reads), `ThisAddIn` composition.
 
 **Hardening, 2026-12-21.**
+- ~~`QuotedReplyFolder`'s marker regexes had no timeout: 20,000 unclosed `<div ` took over 2 minutes.~~
+  Fixed: 1 s match timeout; a marker that times out counts as not found (no folding).
+  `QuotedReplyFolderTests.ConvertFolded_UnclosedDivs_FinishesQuickly`.
 - ~~`HtmlToMarkdownConverter` regexes had no timeout; unclosed markup went quadratic (5,000 repeats of
   `<a href=x>` took 17 s, `<h1>` 8 s, `<b>` 11 s, `<blockquote>`/`<li>` over 40 s) on Outlook's UI thread
   while slinging.~~ Fixed: every pattern has a 1 s per-match timeout (the clock restarts per match, so a huge body of many slow matches can still be slow); on timeout the plain-text body is used, or a
