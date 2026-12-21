@@ -333,10 +333,13 @@ namespace SlingMD.Outlook.Services
                 // saved as "report.pdf" while the link kept the dotted name; and a name made only of
                 // dots (".", "..") is not a file name at all. Trim first, then fall back to a default.
                 safeFilename = (safeFilename ?? string.Empty).TrimEnd('.', ' ');
-                string originalExt = Path.GetExtension((originalFilename ?? string.Empty).TrimEnd('.', ' '));
                 if (string.IsNullOrWhiteSpace(safeFilename) || safeFilename.Trim('.').Length == 0)
                 {
-                    safeFilename = IsPlausibleExtension(originalExt) ? "attachment" + originalExt : "attachment.dat";
+                    // Take the extension from the cleaned original (Path.GetExtension throws on net472 for
+                    // characters like " < > |), and keep it only if it is plain letters and digits.
+                    string originalExt = Path.GetExtension(_fileService.CleanFileName(originalFilename ?? string.Empty).TrimEnd('.', ' '));
+                    bool plainExt = IsPlausibleExtension(originalExt) && originalExt.Skip(1).All(char.IsLetterOrDigit);
+                    safeFilename = plainExt ? "attachment" + originalExt : "attachment.dat";
                 }
 
                 // Validate path length (Windows has 260 char limit, use 240 for safety)
@@ -346,7 +349,7 @@ namespace SlingMD.Outlook.Services
 
                 // A "file extension" hundreds of characters long is just a dotted name; keep it from
                 // eating the whole path budget.
-                if (!IsPlausibleExtension(extension))
+                if (extension.Length > 17)
                 {
                     nameWithoutExt = safeFilename;
                     extension = ".dat";
@@ -440,7 +443,7 @@ namespace SlingMD.Outlook.Services
         /// <summary>An extension of 1-16 characters; anything longer is part of the name, not a file type.</summary>
         private static bool IsPlausibleExtension(string extension)
         {
-            return !string.IsNullOrEmpty(extension) && extension.Length <= 17;
+            return !string.IsNullOrEmpty(extension) && extension.Length > 1 && extension.Length <= 17;
         }
 
         /// <summary>

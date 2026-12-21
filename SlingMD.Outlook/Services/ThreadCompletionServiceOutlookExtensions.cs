@@ -82,7 +82,8 @@ namespace SlingMD.Outlook.Services
                         continue;
                     }
 
-                    string entryId = mail.EntryID;
+                    // Read EntryID (a COM call) only for items in this conversation.
+                    string entryId = string.Equals(itemConversationId, conversationId, StringComparison.Ordinal) ? mail.EntryID : null;
                     if (ThreadCompletionService.IsMissing(itemConversationId, conversationId, entryId, existingEntryIds))
                     {
                         results.Add(mail);

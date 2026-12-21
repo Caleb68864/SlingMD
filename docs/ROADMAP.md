@@ -181,6 +181,88 @@ Left for AppointmentProcessor:
   and the truncation could cut a surrogate pair.~~ Fixed in `AttachmentService.SaveAttachment`;
   `AttachmentServiceSourceTests` (8 cases fail on the old code).
 
+
+**Order for the big four**, each pinned by Linux characterization tests of the engine before the
+Outlook class is cut down:
+
+1. **EmailProcessor.** `EmailData` (plain values read from a `MailItem`) in Core,
+   `OutlookEmailReader` in Outlook, and the note-building pipeline as a Core engine. This is the
+   pattern for the others. Its ThreadService/ContactService/TaskService calls are passed in as
+   interfaces until those are split.
+2. ~~**AppointmentProcessor**: same shape with `AppointmentData`; it shares the template, file and
+   contact pieces, so it goes once EmailProcessor shows the pattern works.~~ First cut done (see
+   above); the leftovers listed there remain.
+3. ~~**ThreadService**: its file-system half (folders, summary note, resuffixing, `FindExistingThread`)
+   is already COM-free apart from the `MailItem` parameters; switch those to `EmailData`.~~ Done on
+   `refactor/thread-core-and-fixes`: `ThreadService` is in SlingMD.Core (same name and namespace,
+   `git mv` so history follows). `GetThreadFolderName`, `GetThreadNoteName` and `UpdateThreadNote`
+   take `EmailData`, which gained `ConversationTopic` (read by `OutlookEmailReader`). The two
+   `FindExistingThread` message boxes (thread-debug details, search error) go through
+   `IUserNotifier`, which gained `ShowInformation`; the constructor takes an optional notifier and
+   all three add-in call sites pass `MessageBoxUserNotifier`, so the same boxes show.
+   `GetConversationId` and its PropertyAccessor reads moved unchanged to `ConversationIdReader`
+   (Outlook); `ThreadServiceConversationIdTests` now construct that (call sites only).
+   `ThreadServiceTests` (whole file) is linked into SlingMD.Core.Tests, and
+   `ThreadServiceEmailDataTests` (12) pin the names and summary note: their expected values were
+   taken from the old `MailItem` methods under Mono with Moq doubles of the same input.
+   Found while doing it (fixed later, see the bug hunt below): an email whose conversation topic
+   is empty (not null) got an empty summary title.
+   Windows CI (run 44972012621) failed
+   `UpdateThreadNote_NoTopic_TitleFromSubjectAndVaultRelativeFolder`: the built-in thread template
+   is a C# verbatim string, so the summary note's line endings are those of the checked-out source
+   (CRLF on Windows under `* text=auto`). The test now compares with `\n` only, as the other
+   note-text tests do. Left as is in the product: Obsidian reads either, but the line endings of
+   SlingMD's notes depend on how the build machine checked out the source, and email notes mix
+   CRLF front matter (`AppendLine`) with an LF body (the HTML converter emits `\n`).
+   Needs Windows: the VS build (`ThreadService.cs` removed from and `ConversationIdReader.cs`
+   added to `SlingMD.Outlook.csproj`), and a sling into an existing thread.
+4. ~~**ContactService**: last, because both processors call it; the COM recipient reads move into the
+   readers and the rest goes to Core.~~ Done on `refactor/contacts-core-and-escaping`:
+   `ContactService` is in SlingMD.Core (same name and namespace, `git mv`). Its COM members
+   (`GetSenderEmail`, both `BuildLinkedNames`/`BuildEmailList` overloads, `GetSMTPEmailAddress`,
+   `GetMeetingResourceData`, `ExtractContactData(ContactItem)`) moved unchanged to
+   `ContactServiceOutlookExtensions` (Outlook) as extension methods, so no call site changed.
+   `ExtractContactData` keeps the COM reads and hands the values to the new Core
+   `BuildContactTemplateContext` (the context-building half, unchanged). The ambiguous-match
+   `ContactMatchPromptForm` is behind the internal `IContactMatchPrompt`, implemented by
+   `DialogContactMatchPrompt`; the three add-in constructions pass it (new internal constructor
+   overload). With no prompt, an interactive ambiguous match is logged and skipped, the path the
+   form's automated-mode guard already took.
+   Tests: `ContactServiceTests`, `ContactServiceMeetingTests` and
+   `ContactMatcherToggleOffRegressionTests` (with its JSON fixtures) are linked into
+   SlingMD.Core.Tests; new `ContactServiceCoreTests` (7, Linux: prompt answers, refusal, no prompt,
+   automated never prompts, the context fields) and `ContactServiceOutlookExtensionsTests` (3, Mono:
+   Moq `ContactItem`, every member read set up), which passed on the old single-class code too.
+   Needs Windows: the VS build (`ContactService.cs` out of, two files into `SlingMD.Outlook.csproj`),
+   an ambiguous contact while slinging one email (the prompt should still appear), and Save Contact.
+
+## Fork features
+
+- ~~**steveosullivan/main `4b4026e` ("SteveO custom build")**~~ Brought in on
+  `refactor/thread-core-and-fixes` (owner-approved), re-implemented in SlingMD.Core rather than
+  cherry-picked (the fork is based on `702110a`, before the Core split):
+  - Custom note filename (`{Subject} - {SenderFull} - MM-dd-yyyy`, hard-coded in the fork): now the
+    existing **Email Filename Format** with a new `{SenderFull}` token and a new
+    `EmailFilenameDateFormat` setting ("Filename {Date} Format", default `yyyy-MM-dd`) for `{Date}`.
+    `EmailNoteEngine.BuildBaseFileName` takes the display name (`EmailData.SenderName`). The fork
+    cleaned each part separately because it thought cleanup would strip " - "; it does not
+    (`BuildBaseFileName_SenderFullToken_UsesTheDisplayName`).
+  - Trimmed front matter (fork removed `threadId`, `internetMessageId`, `entryId` outright):
+    `IncludeEmailIdProperties` and `IncludeThreadIdProperty`, both default on. `threadId` is kept
+    while `GroupEmailThreads` is on, since `FindExistingThread` matches on it (the fork's build broke
+    thread grouping). Without the ids, `ProcessedEmailCache`'s scan of the inbox can't recognise an
+    email slung before a restart, and `MoveToThreadFolder` adds no id suffix; both are in the help
+    text. Keys are added conditionally rather than removed, because a `Dictionary` reuses a removed
+    slot and would move later keys up (pinned by `BuildMetadata_AllTrimmed_LaterKeysStayInOrder`).
+  - HTML email bodies as Markdown: already on `main` since `58fc88d` (1.2.5.0) in
+    `HtmlToMarkdownConverter`, which also unwraps Safe Links, handles quoted replies and skips the
+    same tracking pixels as the fork; nothing taken.
+  - Not taken: the fork's build tweaks (its own ClickOnce certificate thumbprint, and taking
+    SlingMD.Tests out of the solution build). Machine-specific, and would stop CI running the tests.
+  - Tests: `EmailNoteEngineFilenameAndPropertiesTests` (17, Linux). Settings UI (`SettingsForm`
+    Email tab, `SettingsHelp`) compiled under Mono only. Needs Windows: open Settings, change each
+    of the three settings, save, reopen, and sling an email to see the filename and properties.
+
 ## Bug hunt, 2026-11-21 (`refactor/thread-core-and-fixes`)
 
 Looked at in SlingMD.Core: file-name sanitising, front-matter escaping, unicode and long subjects,

@@ -159,6 +159,22 @@ namespace SlingMD.Tests.Services
             }
         }
 
+        [Theory]
+        [InlineData("README", "README")]
+        [InlineData("Makefile", "Makefile")]
+        [InlineData("...*", "attachment.dat")]
+        [InlineData("?.pdf", ".pdf")]
+        public void ExtensionlessAndOddNames_AreKeptOrDefaulted(string raw, string expected)
+        {
+            using (TemporaryVault vault = new TemporaryVault())
+            {
+                FakeEntry entry = new FakeEntry(raw, new byte[] { 1 });
+                AttachmentInfo info = vault.Service.ProcessAttachments(() => new FakeSource(entry), vault.NotePath);
+                Assert.Single(info.SavedAttachments);
+                Assert.Equal(expected, info.SavedAttachments[0].Filename);
+            }
+        }
+
         [Fact]
         public void HugeExtension_StillSavesInsideThePathBudget()
         {
