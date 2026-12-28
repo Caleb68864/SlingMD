@@ -380,18 +380,28 @@ date and time-zone handling. Each fix has a test that fails on the old code.
   and thread lookup/renaming, including reversed local clocks: 93 relevant facts passed, also under America/Chicago and Asia/Tokyo time zones.
   Windows/Outlook verification remains pending; standard NuGet restore is blocked here.
   Brought into the repo 2026-12-28 from the local `salvage/2026-11-22` branch (the 11-22 edits had
-  never been committed). Known limit, left: a thread folder holding both old notes (readable local
-  `date`) and new ones (`dateUtc`) compares the two as plain wall-clock values, so old and new notes
-  can sort apart by the zone offset until old notes are re-slung. Notes with no front matter block no
+  never been committed). Fixed 2026-12-28 (round 2): a thread folder holding both old notes (readable local
+  `date`) and new ones (`dateUtc`) used to compare the two as plain wall-clock values. Thread lookup
+  (`FindExistingThread`) and the rename pass now order by a UTC instant: `dateUtc` exactly, an old
+  note's readable date read as this machine's local time (its zone was never recorded, so a vault
+  slung from several zones stays approximate). Nothing is rewritten or renamed; filename prefixes still
+  come from the note's own date, so in a mixed folder the prefixes of old and new notes can still differ
+  from clock order by the offset until old notes are re-slung. Notes with no front matter block no
   longer yield a date in thread lookup/renaming (SlingMD notes always have one).
   Reviewed 2026-12-28: a standalone note is now named from `EmailNoteEngine.GetThreadSortDate` (the
   `dateUtc` value), because the rename pass prefixes by `dateUtc` and the old local-date name would have
   been changed on the first reply (breaking the task link); built-in timelines sort
-  `dv.date(dateUtc ?? date) ?? date`, so old notes in a custom date format still sort. Left: the DST
-  fall-back hour gives an email `dateUtc` an hour off (`ReceivedTime` is local with no zone; appointments
-  use Outlook's `StartUTC`); `ResolveCompatibleConversationId` reuses a legacy thread for any new no-topic
-  conversation with the same cleaned subject (the old behaviour already merged those); with
-  `ShowThreadDebug` on, a legacy lookup can show the debug dialog twice.
+  `dv.date(dateUtc ?? date) ?? date`, so old notes in a custom date format still sort. Round 2 (2026-12-28):
+  the DST fall-back hour is fixed: `OutlookEmailReader` reads `PR_MESSAGE_DELIVERY_TIME` only when
+  `ReceivedTime` falls in the repeated hour, and `ReceivedTimeResolver` uses it only if it equals one of
+  the two possible UTC instants (anything else, e.g. a value returned in local time, is ignored), so the
+  worst case is the old behaviour. Not checked against live Outlook (needs a mail received in that hour).
+  Question for the owner, left: `ResolveCompatibleConversationId` reuses a legacy thread for any new
+  no-topic conversation with the same cleaned subject (the old subject-hash id already merged those, so
+  this keeps the status quo). No clearly safe discriminator exists in the lookup: a date window would
+  split a long-running thread revived after a quiet spell, and participants are not passed in. Say if
+  you would rather start a new thread when the legacy thread's newest note is older than N days.
+  Left: with `ShowThreadDebug` on, a legacy lookup can show the debug dialog twice.
 
 ## Correctness
 

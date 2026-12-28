@@ -26,7 +26,7 @@ namespace SlingMD.Outlook.Services
                 ConversationTopic = mail.ConversationTopic,
                 SenderName = mail.SenderName,
                 SenderEmail = contactService.GetSenderEmail(mail),
-                ReceivedTime = mail.ReceivedTime,
+                ReceivedTime = ReadReceivedTime(mail),
                 HtmlBody = mail.HTMLBody,
                 Body = mail.Body,
                 FirstToRecipientName = GetFirstRecipient(mail),
@@ -37,6 +37,33 @@ namespace SlingMD.Outlook.Services
             email.InternetMessageId = internetMessageId;
             email.EntryId = entryId;
             return email;
+        }
+
+        /// <summary>
+        /// <c>ReceivedTime</c>, made exact in the repeated daylight saving hour (see
+        /// <see cref="SlingMD.Outlook.Services.Formatting.ReceivedTimeResolver"/>); the delivery time is only read for such times.
+        /// </summary>
+        private static System.DateTime ReadReceivedTime(MailItem mail)
+        {
+            return SlingMD.Outlook.Services.Formatting.ReceivedTimeResolver.Resolve(mail.ReceivedTime, () =>
+            {
+                PropertyAccessor pa = null;
+                try
+                {
+                    pa = mail.PropertyAccessor;
+                    object value = pa.GetProperty(MapiPropertyTags.PrMessageDeliveryTime);
+                    return value is System.DateTime ? (System.DateTime?)(System.DateTime)value : null;
+                }
+                catch (System.Exception ex)
+                {
+                    Logger.Instance.Debug($"PropertyAccessor method failed for the delivery time: {ex.Message}");
+                    return null;
+                }
+                finally
+                {
+                    if (pa != null) System.Runtime.InteropServices.Marshal.ReleaseComObject(pa);
+                }
+            });
         }
 
         /// <summary>

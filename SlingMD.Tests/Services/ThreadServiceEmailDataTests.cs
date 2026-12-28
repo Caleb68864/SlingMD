@@ -129,6 +129,43 @@ namespace SlingMD.Tests.Services
         }
 
         [Fact]
+        public void FindExistingThread_OldLocalDateAndNewUtcDate_OrderByTheRealMoment()
+        {
+            string inbox = _fileService.GetInboxPath();
+            DateTime legacyLocal = new DateTime(2026, 9, 23, 10, 0, 0);
+            DateTime legacyInstant = DateTime.SpecifyKind(legacyLocal, DateTimeKind.Local).ToUniversalTime();
+            string newerFolderInstant = legacyInstant.AddHours(-1).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+            string oldFolder = Path.Combine(inbox, "Old thread folder");
+            string newFolder = Path.Combine(inbox, "New thread folder");
+            Directory.CreateDirectory(oldFolder);
+            Directory.CreateDirectory(newFolder);
+            File.WriteAllText(Path.Combine(oldFolder, "0-Old.md"), "---\nthreadId: \"MIXED-thread\"\n---\n");
+            File.WriteAllText(Path.Combine(oldFolder, "Old.md"), "---\nthreadId: \"MIXED-thread\"\ndate: \"2026-09-23T10:00:00\"\n---\n");
+            File.WriteAllText(Path.Combine(newFolder, "0-New.md"), "---\nthreadId: \"MIXED-thread\"\n---\n");
+            // An hour before the old note in real time; its readable date is later only by wall-clock digits.
+            File.WriteAllText(Path.Combine(newFolder, "New.md"), "---\nthreadId: \"MIXED-thread\"\ndate: \"2026-09-23T12:00:00\"\ndateUtc: \"" + newerFolderInstant + "\"\n---\n");
+
+            var existing = NewService().FindExistingThread("MIXED-thread", inbox);
+
+            Assert.Equal("New thread folder", existing.earliestEmailThreadName);
+        }
+
+        [Fact]
+        public void ResuffixThreadNotes_OldLocalDateAndNewUtcDate_KeepEveryName()
+        {
+            string folder = Path.Combine(_fileService.GetInboxPath(), "Mixed names");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "0-Mixed names.md"), "---\nthreadId: \"MIXED2\"\n---\n");
+            File.WriteAllText(Path.Combine(folder, "2026-09-23_100000_Old.md"), "---\nthreadId: \"MIXED2\"\ndate: \"2026-09-23T10:00:00\"\n---\n");
+            File.WriteAllText(Path.Combine(folder, "2026-09-23_150000_New.md"), "---\nthreadId: \"MIXED2\"\ndate: \"2026-09-23T10:00:00\"\ndateUtc: \"2026-09-23T15:00:00Z\"\n---\n");
+
+            NewService().ResuffixThreadNotes(folder, "Mixed names");
+
+            Assert.True(File.Exists(Path.Combine(folder, "2026-09-23_100000_Old.md")));
+            Assert.True(File.Exists(Path.Combine(folder, "2026-09-23_150000_New.md")));
+        }
+
+        [Fact]
         public void ThreadDates_PreferUtcWhenLocalClocksDisagree()
         {
             string inbox = _fileService.GetInboxPath();

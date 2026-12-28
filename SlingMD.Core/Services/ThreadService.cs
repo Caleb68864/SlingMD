@@ -496,6 +496,7 @@ namespace SlingMD.Outlook.Services
         {
             bool hasExistingThread = false;
             DateTime? earliestEmailDate = null;
+            DateTime? earliestInstant = null;
             string earliestEmailThreadName = null;
             int emailCount = 0;
             DateTime? threadFolderDate = null;
@@ -548,10 +549,14 @@ namespace SlingMD.Outlook.Services
                             matchingFiles.Add(file); // Add to our debugging list
 
                             // Parse the date to find the earliest email.
-                            DateTime emailDate = default(DateTime);
-                            bool hasDate = TryReadNoteDate(emailContent, out emailDate);
-                            if (hasDate && (!earliestEmailDate.HasValue || emailDate < earliestEmailDate.Value))
+                            // Compared as UTC instants, so old notes (local date only) and new ones (dateUtc) order
+                            // by the clock; the date reported is the note's own.
+                            DateTime emailDate;
+                            DateTime emailInstant;
+                            bool hasDate = TryReadNoteDate(emailContent, out emailDate, out emailInstant);
+                            if (hasDate && (!earliestInstant.HasValue || emailInstant < earliestInstant.Value))
                             {
+                                earliestInstant = emailInstant;
                                 earliestEmailDate = emailDate;
                             }
 
@@ -562,12 +567,12 @@ namespace SlingMD.Outlook.Services
                             // and the caller derives it from the email being processed.
                             if (!inInboxRoot
                                 && (earliestEmailThreadName == null
-                                    || (hasDate && (!threadFolderDate.HasValue || emailDate < threadFolderDate.Value))))
+                                    || (hasDate && (!threadFolderDate.HasValue || emailInstant < threadFolderDate.Value))))
                             {
                                 earliestEmailThreadName = Path.GetFileName(directory);
                                 if (hasDate)
                                 {
-                                    threadFolderDate = emailDate;
+                                    threadFolderDate = emailInstant;
                                 }
                             }
                         }
@@ -666,7 +671,20 @@ namespace SlingMD.Outlook.Services
         /// </summary>
         private bool TryReadNoteDate(string content, out DateTime date)
         {
+            DateTime instant;
+            return TryReadNoteDate(content, out date, out instant);
+        }
+
+        /// <summary>
+        /// As above, plus <paramref name="instant"/>: the same moment as a UTC value, for comparing notes.
+        /// A note with <c>dateUtc</c> has it exactly; an older note's readable date is taken as this
+        /// machine's local time (its zone is not recorded), so old and new notes order by the clock
+        /// rather than by the zone offset. Filename prefixes keep using <paramref name="date"/>.
+        /// </summary>
+        private bool TryReadNoteDate(string content, out DateTime date, out DateTime instant)
+        {
             date = default(DateTime);
+            instant = default(DateTime);
             Match block;
             try
             {
@@ -686,11 +704,30 @@ namespace SlingMD.Outlook.Services
                 System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
                 out date))
             {
+                instant = date;
                 return true;
             }
             string readable = _frontmatter.ExtractRawDate(content) ?? _frontmatter.ExtractDateLineValue(content);
             date = default(DateTime);
-            return readable != null && TryParseNoteDate(readable, _settings?.EmailDateFormat, out date);
+            if (readable == null || !TryParseNoteDate(readable, _settings?.EmailDateFormat, out date))
+            {
+                return false;
+            }
+
+            instant = ToInstant(date);
+            return true;
+        }
+
+        private static DateTime ToInstant(DateTime readable)
+        {
+            try
+            {
+                return DateTime.SpecifyKind(readable, DateTimeKind.Local).ToUniversalTime();
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return readable;
+            }
         }
 
         /// <summary>
@@ -754,16 +791,17 @@ namespace SlingMD.Outlook.Services
             var files = Directory.GetFiles(threadFolderPath, "*.md", SearchOption.TopDirectoryOnly)
                 .Where(f => !Path.GetFileName(f).StartsWith("0-"))
                 .ToList();
-            var fileDates = new List<(string file, DateTime date)>();
+            var fileDates = new List<(string file, DateTime date, DateTime instant)>();
             foreach (var file in files)
             {
-                if (TryReadNoteDate(File.ReadAllText(file), out DateTime date))
+                if (TryReadNoteDate(File.ReadAllText(file), out DateTime date, out DateTime instant))
                 {
-                    fileDates.Add((file, date));
+                    fileDates.Add((file, date, instant));
                 }
             }
-            // Order oldest first so lexicographical date prefix sorts correctly
-            fileDates = fileDates.OrderBy(fd => fd.date).ToList();
+            // Oldest first by the real moment (notes from before dateUtc are read as local time), so a
+            // folder of old and new notes is not ordered by the zone offset between their date fields.
+            fileDates = fileDates.OrderBy(fd => fd.instant).ToList();
 
             string newCurrentPath = null;
             int counter = 0;

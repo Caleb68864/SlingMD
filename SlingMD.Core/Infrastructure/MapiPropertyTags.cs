@@ -30,6 +30,12 @@ namespace SlingMD.Outlook.Infrastructure
         public const string PrAttachContentId = "http://schemas.microsoft.com/mapi/proptag/0x3712001F";
 
         /// <summary>
+        /// PR_MESSAGE_DELIVERY_TIME — when the message was delivered (what <c>ReceivedTime</c> shows), as an
+        /// exact UTC instant. Used only to tell the two passes through the repeated daylight saving hour apart.
+        /// </summary>
+        public const string PrMessageDeliveryTime = "http://schemas.microsoft.com/mapi/proptag/0x0E060040";
+
+        /// <summary>
         /// PR_INTERNET_MESSAGE_ID — RFC-2822 Message-ID header. Stable across Outlook stores.
         /// </summary>
         public const string PrInternetMessageId = "http://schemas.microsoft.com/mapi/proptag/0x1035001E";
