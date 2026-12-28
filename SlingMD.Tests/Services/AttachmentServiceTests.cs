@@ -325,6 +325,27 @@ namespace SlingMD.Tests.Services
             Assert.Equal("![Company logo](logo.png)", result);
         }
 
+        [Fact]
+        public void ResolveInlineImageLinks_BodyOfUnclosedImageMarkers_FinishesQuicklyAndStillLinks()
+        {
+            AttachmentService service = BuildService(AttachmentStorageMode.SameAsNote, useWikilinks: false);
+            AttachmentInfo info = new AttachmentInfo();
+            info.SavedAttachments.Add(new SavedAttachment
+            {
+                FullPath = InVault("Inbox", "logo.png"),
+                ContentId = "logo@example",
+                IsInline = true
+            });
+
+            // Every "![" rescans to the end of the body looking for "]" (quadratic on .NET Framework; a guard here).
+            string body = string.Concat(System.Linq.Enumerable.Repeat("![", 200000)) + " end ![ok](cid:logo@example)";
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+            string result = service.ResolveInlineImageLinks(body, info, InVault("Inbox", "email.md"));
+
+            Assert.True(watch.Elapsed < System.TimeSpan.FromSeconds(4), "took " + watch.Elapsed);
+            Assert.Contains("end", result);
+        }
+
         // -----------------------------------------------------------------------------------------
         // Duplicate reuse / empty folder cleanup
         // -----------------------------------------------------------------------------------------

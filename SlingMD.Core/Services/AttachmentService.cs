@@ -22,6 +22,9 @@ namespace SlingMD.Outlook.Services
         private readonly IClock _clock;
         private readonly UniqueFilenameResolver _uniqueFilenameResolver = new UniqueFilenameResolver();
 
+        /// <summary>Every "![" in a body without a closing "]" is rescanned to the end, so the cid rewrite needs a bound.</summary>
+        private static readonly TimeSpan CidLinkTimeout = TimeSpan.FromSeconds(1);
+
         public AttachmentService(ObsidianSettings settings, FileService fileService, IClock clock = null)
         {
             _settings = settings;
@@ -309,11 +312,20 @@ namespace SlingMD.Outlook.Services
                 string target = BuildAttachmentLinkTarget(saved.FullPath, noteFilePath);
                 string escapedTarget = EscapeLinkTarget(target);
                 string pattern = @"!\[([^\]]*)\]\(cid:" + Regex.Escape(contentId) + @"\)";
-                content = Regex.Replace(content, pattern, match =>
-                    _settings.UseObsidianWikilinks
-                        ? $"![[{target}]]"
-                        : $"![{match.Groups[1].Value}]({escapedTarget})",
-                    RegexOptions.IgnoreCase);
+                try
+                {
+                    content = Regex.Replace(content, pattern, match =>
+                        _settings.UseObsidianWikilinks
+                            ? $"![[{target}]]"
+                            : $"![{match.Groups[1].Value}]({escapedTarget})",
+                        RegexOptions.IgnoreCase,
+                        CidLinkTimeout);
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    // Pathological body: leave this image's cid link as it is rather than hang the sling.
+                    Logger.Instance.Warning("AttachmentService: inline image link rewrite timed out, leaving the cid link.");
+                }
             }
 
             return content;
