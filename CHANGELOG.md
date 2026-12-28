@@ -5,6 +5,13 @@ All notable changes to SlingMD are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **UTC dates for sorting.** New email notes carry `dateUtc`, appointments `startDateTimeUtc` and
+  `endDateTimeUtc` (ISO, `Z`), next to the readable fields, which are unchanged. Built-in Dataview
+  timelines and thread renaming prefer them; old notes are not backfilled.
+- **Recurring appointment series summary** has its own template (`RecurringAppointmentSummaryTemplate.md`
+  overrides the built-in one) instead of the email thread layout.
+- **Threads of emails without a conversation topic** keep landing in their existing thread folder after
+  the thread id changed from the subject hash to the conversation index id.
 - **Filename and property options from Steve O'Sullivan's fork** (steveosullivan/SlingMD,
   "SteveO custom build"). All off or unchanged by default, so existing notes keep their names and
   properties:

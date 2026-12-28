@@ -50,6 +50,24 @@ namespace SlingMD.Outlook.Services
         }
 
         /// <summary>
+        /// Prefer an existing current-id thread; otherwise reuse an existing legacy subject-id
+        /// thread. Newly written notes keep that thread's id, so its existing query still works.
+        /// Does not rewrite old notes or combine folders that are already split.
+        /// </summary>
+        public string ResolveCompatibleConversationId(string currentId, string legacyId, string inboxPath)
+        {
+            if (string.IsNullOrWhiteSpace(legacyId) || legacyId == currentId)
+            {
+                return currentId;
+            }
+            if (FindExistingThread(currentId, inboxPath).hasExistingThread)
+            {
+                return currentId;
+            }
+            return FindExistingThread(legacyId, inboxPath).hasExistingThread ? legacyId : currentId;
+        }
+
+        /// <summary>
         /// Returns a folder-friendly thread name (no timestamp)
         /// </summary>
         /// <param name="email">The email that belongs to the thread (its conversation topic, subject and received time).</param>
@@ -531,8 +549,7 @@ namespace SlingMD.Outlook.Services
 
                             // Parse the date to find the earliest email.
                             DateTime emailDate = default(DateTime);
-                            string rawDate = _frontmatter.ExtractRawDate(emailContent) ?? _frontmatter.ExtractDateLineValue(emailContent);
-                            bool hasDate = rawDate != null && TryParseNoteDate(rawDate, _settings?.EmailDateFormat, out emailDate);
+                            bool hasDate = TryReadNoteDate(emailContent, out emailDate);
                             if (hasDate && (!earliestEmailDate.HasValue || emailDate < earliestEmailDate.Value))
                             {
                                 earliestEmailDate = emailDate;
@@ -644,6 +661,39 @@ namespace SlingMD.Outlook.Services
         };
 
         /// <summary>
+        /// Reads a note's date from its front matter: <c>dateUtc</c> when present, else the readable
+        /// <c>date</c>. False when the note has no front matter block or no parsable date.
+        /// </summary>
+        private bool TryReadNoteDate(string content, out DateTime date)
+        {
+            date = default(DateTime);
+            Match block;
+            try
+            {
+                block = Regex.Match(content, @"\A\uFEFF?---\r?\n(?<fields>[\s\S]*?)\r?\n---(?:\r?\n|\z)",
+                    RegexOptions.None, TimeSpan.FromSeconds(1));
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return false;
+            }
+
+            if (!block.Success) return false;
+            content = block.Groups["fields"].Value;
+            string utc = _frontmatter.ExtractUtcDate(content);
+            if (utc != null && DateTime.TryParseExact(utc, "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+                out date))
+            {
+                return true;
+            }
+            string readable = _frontmatter.ExtractRawDate(content) ?? _frontmatter.ExtractDateLineValue(content);
+            date = default(DateTime);
+            return readable != null && TryParseNoteDate(readable, _settings?.EmailDateFormat, out date);
+        }
+
+        /// <summary>
         /// Parses a note's <c>date</c> front-matter value the way <see cref="ResuffixThreadNotes"/> does.
         /// </summary>
         internal static bool TryParseNoteDate(string value, out DateTime date)
@@ -707,26 +757,9 @@ namespace SlingMD.Outlook.Services
             var fileDates = new List<(string file, DateTime date)>();
             foreach (var file in files)
             {
-                DateTime? date = null;
-                bool inFrontMatter = false;
-                foreach (var line in File.ReadLines(file))
+                if (TryReadNoteDate(File.ReadAllText(file), out DateTime date))
                 {
-                    if (line.Trim() == "---")
-                    {
-                        if (!inFrontMatter) { inFrontMatter = true; continue; }
-                        else break;
-                    }
-                    if (inFrontMatter && line.Trim().StartsWith("date:", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var value = line.Trim().Substring("date:".Length).Trim().Trim('"');
-                        if (TryParseNoteDate(value, _settings?.EmailDateFormat, out DateTime parsed))
-                            date = parsed;
-                        break;
-                    }
-                }
-                if (date.HasValue)
-                {
-                    fileDates.Add((file, date.Value));
+                    fileDates.Add((file, date));
                 }
             }
             // Order oldest first so lexicographical date prefix sorts correctly

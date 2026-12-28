@@ -104,7 +104,8 @@ namespace SlingMD.Outlook.Services
 
         /// <summary>
         /// The front matter, in this key order: title, type, calendar, organizer, organizerEmail,
-        /// location, startDateTime, endDateTime, recurrence, globalAppointmentId, then meetingNotes,
+        /// location, startDateTime, endDateTime, startDateTimeUtc, endDateTimeUtc, recurrence,
+        /// globalAppointmentId, then meetingNotes,
         /// attendees, optionalAttendees, resources, dailyNoteLink, tags, meetingUrl and threadId when they
         /// apply.
         /// </summary>
@@ -127,6 +128,8 @@ namespace SlingMD.Outlook.Services
                 { "location", appointment.Location ?? string.Empty },
                 { "startDateTime", FormatAppointmentDate(startTime) },
                 { "endDateTime", FormatAppointmentDate(endTime) },
+                { "startDateTimeUtc", _dateFormatter.FormatUtc(appointment.StartUtc ?? startTime) },
+                { "endDateTimeUtc", _dateFormatter.FormatUtc(appointment.EndUtc ?? endTime) },
                 { "recurrence", DescribeRecurrence(appointment.Recurrence) },
                 { "globalAppointmentId", appointment.GlobalAppointmentId ?? string.Empty }
             };
@@ -376,7 +379,7 @@ namespace SlingMD.Outlook.Services
 
         /// <summary>
         /// The <c>0-{folder}.md</c> summary note of a recurring series folder, rendered through the
-        /// thread template. Its Dataview query lists the notes whose <c>threadId</c> is
+        /// appointment-series template. Its Dataview query lists appointments whose <c>threadId</c> is
         /// <paramref name="threadFolderName"/> in the folder, given vault-relative as Dataview needs.
         /// </summary>
         public string BuildRecurringSummaryContent(string threadFolderPath, string threadFolderName, string title)
@@ -388,7 +391,7 @@ namespace SlingMD.Outlook.Services
                 FolderPath = ToVaultRelativeFolder(threadFolderPath)
             };
 
-            return _templateService.RenderThreadContent(threadContext);
+            return _templateService.RenderRecurringAppointmentSummaryContent(threadContext);
         }
 
         /// <summary>

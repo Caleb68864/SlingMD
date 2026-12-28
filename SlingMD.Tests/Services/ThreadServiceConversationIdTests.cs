@@ -46,6 +46,21 @@ namespace SlingMD.Tests.Services
         }
 
         [Fact]
+        public void GetConversationId_IndexAlsoOffersLegacySubjectHash()
+        {
+            Mock<MailItem> mail = new Mock<MailItem>();
+            Mock<PropertyAccessor> accessor = new Mock<PropertyAccessor>();
+            mail.SetupGet(m => m.ConversationTopic).Returns(string.Empty);
+            mail.SetupGet(m => m.Subject).Returns("Quarterly loan review");
+            mail.SetupGet(m => m.PropertyAccessor).Returns(accessor.Object);
+            accessor.Setup(a => a.GetProperty(MapiPropertyTags.PrConversationIndex)).Returns(new byte[22]);
+            string legacyId;
+            string currentId = new ConversationIdReader(new ObsidianSettings()).GetConversationId(mail.Object, out legacyId);
+            Assert.Equal("00000000000000000000", currentId);
+            Assert.Equal(_hasher.Hash("Quarterly loan review"), legacyId);
+        }
+
+        [Fact]
         public void GetConversationId_WithTopic_HashesTheTopic()
         {
             Mock<MailItem> mail = new Mock<MailItem>();

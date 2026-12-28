@@ -15,6 +15,7 @@ namespace SlingMD.Outlook.Services.Formatting
         private static readonly Regex ThreadIdRegex = new Regex(@"threadId: ""([^""]+)""", RegexOptions.Compiled);
         private static readonly Regex DateRegex = new Regex(@"date: ""?(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?)""?", RegexOptions.Compiled);
         private static readonly Regex AnyDateLineRegex = new Regex(@"^date:[ \t]*""?([^""\r\n]*?)""?[ \t]*\r?$", RegexOptions.Compiled | RegexOptions.Multiline);
+        private static readonly Regex UtcDateLineRegex = new Regex(@"^dateUtc:[ \t]*""?([^""\r\n]*?)""?[ \t]*\r?$", RegexOptions.Compiled | RegexOptions.Multiline);
         private static readonly Regex TitleRegex = new Regex(@"title: ""([^""]+)""", RegexOptions.Compiled);
         private static readonly Regex FromRegex = new Regex(@"from: ""[^""]*\[\[([^""]+)\]\]""", RegexOptions.Compiled);
         private static readonly Regex ToRegex = new Regex(@"to:.*?\n\s*- ""[^""]*\[\[([^""]+)\]\]""", RegexOptions.Compiled | RegexOptions.Singleline);
@@ -49,6 +50,15 @@ namespace SlingMD.Outlook.Services.Formatting
         public string ExtractEntryId(string content)
         {
             return ExtractFirst(content, EntryIdRegex);
+        }
+
+        /// <summary>
+        /// Returns the <c>dateUtc</c> value (<c>yyyy-MM-ddTHH:mm:ssZ</c>) from the front matter, or null if
+        /// the note has none (notes written before UTC dates were added).
+        /// </summary>
+        public string ExtractUtcDate(string content)
+        {
+            return ExtractFirst(content, UtcDateLineRegex);
         }
 
         /// <summary>

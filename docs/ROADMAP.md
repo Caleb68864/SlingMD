@@ -327,9 +327,14 @@ date and time-zone handling. Each fix has a test that fails on the old code.
   edits. Now: `AppointmentNoteEngine.BuildRecurringSummaryContent` makes the folder vault-relative,
   grouped instances get `threadId` (folder name, last key), and an existing summary is kept.
   `AppointmentProcessorExportTests` (summary path, second occurrence keeps edits, exact recurring
-  note) fail on the old code. Left: the summary still uses the email thread template ("Email
-  Timeline", `type: email-thread`, sorted by `date`, which appointment notes don't have); an
-  appointment-specific summary template would read better. Old summaries are not migrated.
+  note) fail on the old code. **Owner-approved follow-up implemented 2026-11-22:**
+  new series summaries use a separate appointment-series template, query only Appointment
+  notes, sort by `startDateTime`, and show start/end, organizer, attendees and location.
+  `RecurringAppointmentSummaryTemplate.md` overrides the built-in layout independently of
+  email-thread templates. Existing summaries are preserved; old summaries are not migrated.
+  Verification: all Core sources compiled and 3 recurring-summary tests passed using an
+  offline .NET 10 harness with repo-local libraries. The standard Core test suite could not
+  restore packages (NuGet access denied); Outlook/Obsidian display still needs a Windows pass.
 - ~~**Empty conversation topic gave a blank thread summary title.**~~ Fixed: `UpdateThreadNote`
   used `??`, so `""` won over the subject (the folder name used `IsNullOrEmpty`).
   `ThreadServiceEmailDataTests.UpdateThreadNote_EmptyTopic_TitleFromSubject` fails on the old code.
@@ -349,10 +354,30 @@ date and time-zone handling. Each fix has a test that fails on the old code.
   before the culture fallback (kept for notes from older versions), and `FindExistingThread` falls
   back to the new `ExtractDateLineValue`. `ThreadServiceEmailDataTests.ResuffixThreadNotes_CustomDateFormat_*`
   and `FindExistingThread_CustomDateFormat_*` fail on the old code.
-  Time zones: received times are the slinging PC's local time, written without an offset, so a
-  vault slung from PCs in different time zones (or across a DST change) orders by each PC's clock.
-  Not changed; it needs an owner decision on the date format (an offset makes Obsidian show the
-  date property as text).
+  **Owner decision implemented 2026-11-22:** keep readable `date`, `startDateTime` and
+  `endDateTime`; add fixed ISO UTC `dateUtc`, `startDateTimeUtc` and `endDateTimeUtc` for
+  sorting. Appointment UTC instants come from Outlook's StartUTC/EndUTC when available,
+  otherwise from the export machine's local zone; email received times use that local zone.
+  Built-in Dataview timelines and thread date lookup/renaming prefer UTC, falling back to
+  legacy date fields when absent. New UTC-aware thread filename prefixes use UTC; readable
+  metadata retains the user's format. Old notes are not backfilled: their original export
+  zone cannot be recovered reliably. Custom Dataview templates must opt into the new fields.
+  Verification: offline Core harness compiles Core and exercises note metadata, date formatting,
+  and thread lookup/renaming, including reversed local clocks: 93 relevant facts passed, also under America/Chicago and Asia/Tokyo time zones.
+  Windows/Outlook verification remains pending; standard NuGet restore is blocked here.
+  Brought into the repo 2026-12-28 from the local `salvage/2026-11-22` branch (the 11-22 edits had
+  never been committed). Known limit, left: a thread folder holding both old notes (readable local
+  `date`) and new ones (`dateUtc`) compares the two as plain wall-clock values, so old and new notes
+  can sort apart by the zone offset until old notes are re-slung. Notes with no front matter block no
+  longer yield a date in thread lookup/renaming (SlingMD notes always have one).
+  Reviewed 2026-12-28: a standalone note is now named from `EmailNoteEngine.GetThreadSortDate` (the
+  `dateUtc` value), because the rename pass prefixes by `dateUtc` and the old local-date name would have
+  been changed on the first reply (breaking the task link); built-in timelines sort
+  `dv.date(dateUtc ?? date) ?? date`, so old notes in a custom date format still sort. Left: the DST
+  fall-back hour gives an email `dateUtc` an hour off (`ReceivedTime` is local with no zone; appointments
+  use Outlook's `StartUTC`); `ResolveCompatibleConversationId` reuses a legacy thread for any new no-topic
+  conversation with the same cleaned subject (the old behaviour already merged those); with
+  `ShowThreadDebug` on, a legacy lookup can show the debug dialog twice.
 
 ## Correctness
 
@@ -409,11 +434,21 @@ Found and left:
   `ThreadServiceConversationIdTests.GetConversationId_NoTopic_ReadsTheConversationIndexAsBinary`
   (fails with the old tag; passed under Mono, needs the VSTest run). Not checked against a real
   Outlook store that `GetProperty` returns `byte[]` for this tag.
-- **Thread ids changed for emails with no conversation topic** (from the fix above). They used to
-  get the subject hash; new slings now get the conversation-index id, so a new sling of a
-  conversation slung before may land in a new thread folder beside the old one. Old notes are not
-  migrated; a fix-up would have to find notes whose `threadId` is the subject hash and either
-  rewrite it or teach the thread lookup to try both ids.
+- ~~**Thread ids changed for emails with no conversation topic.**~~ **Owner-approved
+  compatibility lookup implemented 2026-11-22:** when the reader derives a native index id,
+  it also offers the old subject hash. Grouped exports prefer an existing current-id thread,
+  otherwise reuse an existing legacy-id thread and write new notes with that id, preserving
+  its existing summary query. Old notes are not rewritten, and already-split folders are not
+  automatically combined. Empty/unchanged aliases do not trigger compatibility scans.
+  Offline Core checks cover current-first lookup, legacy reuse, no match and unchanged old
+  content. 95 relevant Core facts passed in the offline .NET harness; normal
+  NuGet restore is unavailable, and Outlook reader/processor wiring still requires
+  Windows verification.
+  Brought in 2026-12-28 (see the dates entry above). Known limit, left: Complete Thread still asks for
+  notes by the current index id (`ConversationIdReader.GetConversationId(mail)`), so for a thread that
+  reuses a legacy id every email of the conversation looks missing there; teaching
+  `ThreadCompletionService` both ids needs the Windows build to check, and the Complete Thread question
+  is still open with the owner.
 - **The conversation-index id uses only 10 bytes of the header**: the reserved byte, the 5-byte
   timestamp and 4 of the 16 GUID bytes (`Take(22)` then the first 20 hex digits). Two conversations
   started within a second or two of each other with equal leading GUID bytes would share an id. Unlikely;
@@ -498,3 +533,15 @@ Left over from that work:
   `BatchFolderPickerFormTests.UnsafeFolderName_IsRejected("sub\\nested")` (`\` is not a separator
   on Linux). A Mono run with `-notrait "Category=WindowsOnly"` has 688 tests and 0 failures. The
   VSTest CI job still runs them all.
+
+
+## Owner confirmations — routine recommendations, 2026-11-22
+
+The owner delegated straightforward recommendations for bulk confirmation.
+Keep the existing behavior for the items below; this confirms the design choice,
+not completion of any outstanding hardware or live-service verification.
+Original decision entries remain historical records.
+
+- **Confirmed:** Note line endings left as is.
+- **Confirmed:** Recurring summary written once.
+- **Confirmed:** Ambiguous contact with no prompt is skipped.

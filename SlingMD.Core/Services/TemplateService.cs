@@ -417,6 +417,50 @@ namespace SlingMD.Outlook.Services
             return ProcessTemplate(templateContent, replacements);
         }
 
+        /// <summary>
+        /// Renders a recurring appointment series independently of the email-thread template.
+        /// A RecurringAppointmentSummaryTemplate.md in the templates folder overrides the default.
+        /// </summary>
+        public string RenderRecurringAppointmentSummaryContent(ThreadTemplateContext context)
+        {
+            string templateContent = LoadTemplate("RecurringAppointmentSummaryTemplate.md");
+            if (string.IsNullOrEmpty(templateContent))
+            {
+                templateContent = @"---
+title: ""{{title}}""
+type: appointment-series
+threadId: ""{{threadId}}""
+tags: [appointment-series]
+---
+
+# {{title}}
+
+```dataviewjs
+const threadId = ""{{threadId}}"";
+const appointments = dv.pages('""{{folderPath}}""')
+    .where(p => p.threadId === threadId && p.type === 'Appointment')
+    .sort(p => dv.date(p.startDateTimeUtc ?? p.startDateTime) ?? p.startDateTime, 'asc');
+
+dv.header(2, 'Series Summary');
+dv.paragraph(`Occurrences: ${appointments.length}`);
+
+dv.header(2, 'Appointment Timeline');
+dv.table(['Appointment', 'Start', 'End', 'Organizer', 'Attendees', 'Location'],
+    appointments.map(p => [p.file.link, p.startDateTime, p.endDateTime,
+        p.organizer, p.attendees, p.location]));
+```
+";
+            }
+
+            Dictionary<string, string> replacements = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "title", context.Title ?? string.Empty },
+                { "threadId", context.ThreadId ?? string.Empty },
+                { "folderPath", context.FolderPath ?? string.Empty }
+            };
+            return ProcessTemplate(templateContent, replacements);
+        }
+
         public string RenderAppointmentContent(AppointmentTemplateContext context)
         {
             string templateContent = LoadConfiguredTemplate(_settings?.AppointmentTemplateFile, "AppointmentTemplate.md");
@@ -607,7 +651,7 @@ const emails = dv.pages()
         containsContact(page.to) ||
         containsContact(page.cc)
     ))
-    .sort(page => page.date, 'desc');
+    .sort(page => dv.date(page.dateUtc ?? page.date) ?? page.date, 'desc');
 
 dv.table([""Date"", ""Subject"", ""Type""],
     emails.map(page => {
@@ -701,7 +745,7 @@ dv.table([""Date"", ""Subject"", ""Type""],
             template.AppendLine("        containsContact(page.to) ||");
             template.AppendLine("        containsContact(page.cc)");
             template.AppendLine("    ))");
-            template.AppendLine("    .sort(page => page.date, 'desc');");
+            template.AppendLine("    .sort(page => dv.date(page.dateUtc ?? page.date) ?? page.date, 'desc');");
             template.AppendLine();
             template.AppendLine("dv.table([\"Date\", \"Subject\", \"Type\"],");
             template.AppendLine("    emails.map(page => {");
@@ -747,7 +791,7 @@ tags: [email-thread]
 const threadId = ""{{threadId}}"";
 const emails = dv.pages('""{{folderPath}}""')
     .where(p => p.threadId === threadId && p.file.name !== dv.current().file.name)
-    .sort(p => p.date, 'desc');
+    .sort(p => dv.date(p.dateUtc ?? p.date) ?? p.date, 'desc');
 
 // Display thread summary
 if (emails.length > 0) {

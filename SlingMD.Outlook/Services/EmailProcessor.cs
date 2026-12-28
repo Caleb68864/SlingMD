@@ -752,7 +752,13 @@ namespace SlingMD.Outlook.Services
         /// </summary>
         private (string conversationId, string threadNoteName, string threadFolderPath, string threadNotePath, bool shouldGroupThread, string obsidianLinkPath, string fileName, string filePath, string fileNameNoExt) GetThreadingInfo(MailItem mail, EmailData email, string subjectClean, string senderClean, string fileDateTime, string fileNameNoExt)
         {
-            string conversationId = _conversationIds.GetConversationId(mail);
+            string legacyConversationId;
+            string conversationId = _conversationIds.GetConversationId(mail, out legacyConversationId);
+            if (_settings.GroupEmailThreads)
+            {
+                conversationId = _threadService.ResolveCompatibleConversationId(
+                    conversationId, legacyConversationId, _settings.GetInboxPath());
+            }
             string firstRecipient = _contactService.GetFilenameSafeShortName(email.FirstToRecipientName);
             string threadFolderName = _threadService.GetThreadFolderName(email, subjectClean, senderClean, firstRecipient);
             string threadNoteName = _threadService.GetThreadNoteName(email, subjectClean, senderClean, firstRecipient);
@@ -776,14 +782,11 @@ namespace SlingMD.Outlook.Services
             if (!shouldGroupThread && _settings.GroupEmailThreads)
             {
                 // Give a standalone note the name it would have inside a thread, derived from the
-                // same front-matter date the thread rename pass reads. Moving it into a thread
+                // same front-matter date (dateUtc) the thread rename pass reads. Moving it into a thread
                 // folder later then keeps its name, so the Obsidian task link and links from other
                 // notes don't break when a reply is slung.
-                string frontMatterDate = _engine.FormatFrontMatterDate(email.ReceivedTime);
-                if (ThreadService.TryParseNoteDate(frontMatterDate, _settings.EmailDateFormat, out DateTime noteDate))
-                {
-                    fileNameNoExtResult = _threadService.GetThreadedNoteName(fileNameNoExtResult, noteDate, threadFolderPath);
-                }
+                DateTime noteDate = _engine.GetThreadSortDate(email.ReceivedTime);
+                fileNameNoExtResult = _threadService.GetThreadedNoteName(fileNameNoExtResult, noteDate, threadFolderPath);
             }
             // Keep every path the note can produce inside the Windows path limits. Inside a thread
             // folder, ResuffixThreadNotes applies the same budget to the final name.
