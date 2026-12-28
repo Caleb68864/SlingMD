@@ -43,6 +43,42 @@ namespace SlingMD.Tests.Services.Formatting
         // ── No aliases key ───────────────────────────────────────────────────
 
         [Fact]
+        public void TryAppendAlias_NoAliasesKeyButBodyQuotesAList_WritesIntoTheFrontMatterAndLeavesTheBody()
+        {
+            string body = "Notes\naliases:\n  - Body Alias\n\n";
+            string path = CreateTempFile("---\ntitle: \"John Doe\"\n---\n" + body);
+
+            Assert.True(_writer.TryAppendAlias(path, "Johnny"));
+
+            string written = File.ReadAllText(path, Encoding.UTF8);
+            Assert.Equal("---\ntitle: \"John Doe\"\naliases:\n  - Johnny\n---\n" + body, written);
+            Assert.Equal(new[] { "Johnny" }, _reader.ExtractAliases(written));
+        }
+
+        [Fact]
+        public void TryAppendAlias_AliasOnlyQuotedInTheBody_IsStillAdded()
+        {
+            string path = CreateTempFile("---\ntitle: \"John Doe\"\n---\naliases:\n  - Johnny\n");
+
+            Assert.True(_writer.TryAppendAlias(path, "Johnny"));
+
+            Assert.Equal(new[] { "Johnny" }, _reader.ExtractAliases(File.ReadAllText(path, Encoding.UTF8)));
+        }
+
+        [Fact]
+        public void ExtractAliases_IgnoresAListInTheBody()
+        {
+            Assert.Empty(_reader.ExtractAliases("---\ntitle: \"x\"\n---\naliases: [Body]\n"));
+        }
+
+        [Fact]
+        public void ExtractEmails_IgnoresAFieldInTheBody()
+        {
+            Assert.Empty(_reader.ExtractEmails("---\ntitle: \"x\"\n---\nemail: body@example.com\n"));
+            Assert.Equal(new[] { "a@example.com" }, _reader.ExtractEmails("---\nemail: a@example.com\n---\nemail: body@example.com\n"));
+        }
+
+        [Fact]
         public void TryAppendAlias_NoAliasesKey_InsertsBlockStyle()
         {
             string path = CreateTempFile("---\ntitle: \"John Doe\"\n---\nBody text.\n");

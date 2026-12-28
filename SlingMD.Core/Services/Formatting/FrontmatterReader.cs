@@ -123,6 +123,9 @@ namespace SlingMD.Outlook.Services.Formatting
             if (!content.TrimStart().StartsWith("---"))
                 return Array.Empty<string>();
 
+            // Only the front matter: a note body that quotes an "aliases:" list is not its aliases.
+            content = Scope(content);
+
             Match blockMatch = AliasesBlockRegex.Match(content);
             if (blockMatch.Success)
             {
@@ -164,6 +167,7 @@ namespace SlingMD.Outlook.Services.Formatting
             if (string.IsNullOrEmpty(content) || !content.TrimStart().StartsWith("---"))
                 return emails.AsReadOnly();
 
+            content = Scope(content);
             foreach (Match block in EmailBlockRegex.Matches(content))
             {
                 foreach (Match item in AliasesBlockItemRegex.Matches(block.Groups[1].Value))
@@ -209,12 +213,25 @@ namespace SlingMD.Outlook.Services.Formatting
         /// </summary>
         internal static string Scope(string content)
         {
+            int start;
+            int length;
+            return TryGetBlock(content, out start, out length) ? content.Substring(start, length) : content;
+        }
+
+        /// <summary>
+        /// Finds a terminated front matter block: <paramref name="start"/> is its opening <c>---</c> line and
+        /// <paramref name="length"/> runs up to (not including) the closing <c>---</c>/<c>...</c> line, so the
+        /// block ends with a line break. False when the text has no leading <c>---</c> or the block is not closed.
+        /// </summary>
+        internal static bool TryGetBlock(string content, out int start, out int length)
+        {
+            start = 0;
+            length = 0;
             if (string.IsNullOrEmpty(content))
             {
-                return content;
+                return false;
             }
 
-            int start = 0;
             while (start < content.Length && (content[start] == '\uFEFF' || char.IsWhiteSpace(content[start])))
             {
                 start++;
@@ -223,7 +240,7 @@ namespace SlingMD.Outlook.Services.Formatting
             int lineEnd = content.IndexOf('\n', start);
             if (lineEnd < 0 || content.Substring(start, lineEnd - start).TrimEnd('\r', ' ', '\t') != "---")
             {
-                return content;
+                return false;
             }
 
             int pos = lineEnd + 1;
@@ -234,7 +251,8 @@ namespace SlingMD.Outlook.Services.Formatting
                 string line = content.Substring(pos, end - pos).TrimEnd('\r', ' ', '\t');
                 if (line == "---" || line == "...")
                 {
-                    return content.Substring(start, pos - start);
+                    length = pos - start;
+                    return true;
                 }
 
                 if (next < 0)
@@ -245,7 +263,7 @@ namespace SlingMD.Outlook.Services.Formatting
                 pos = next + 1;
             }
 
-            return content;
+            return false;
         }
     }
 }
