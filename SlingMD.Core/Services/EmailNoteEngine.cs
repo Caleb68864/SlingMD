@@ -65,6 +65,18 @@ namespace SlingMD.Outlook.Services
         }
 
         /// <summary>
+        /// The date the thread rename pass reads back from the note's <c>dateUtc</c> property for this email
+        /// (<see cref="ThreadService.ResuffixThreadNotes"/> prefixes notes with it). A standalone note named
+        /// from the same value keeps its name when a reply moves it into a thread folder.
+        /// </summary>
+        public DateTime GetThreadSortDate(DateTime receivedTime)
+        {
+            return DateTime.ParseExact(_dateFormatter.FormatUtc(receivedTime), "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
+        }
+
+        /// <summary>
         /// The note's base file name: <see cref="ObsidianSettings.EmailFilenameFormat"/> with {Subject},
         /// {Sender} (short name), {SenderFull} (<paramref name="senderFullName"/>, else the short name),
         /// {Date} (<see cref="ObsidianSettings.EmailFilenameDateFormat"/>), {Timestamp} and {Threaded};

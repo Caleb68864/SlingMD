@@ -439,7 +439,7 @@ tags: [appointment-series]
 const threadId = ""{{threadId}}"";
 const appointments = dv.pages('""{{folderPath}}""')
     .where(p => p.threadId === threadId && p.type === 'Appointment')
-    .sort(p => dv.date(p.startDateTimeUtc ?? p.startDateTime), 'asc');
+    .sort(p => dv.date(p.startDateTimeUtc ?? p.startDateTime) ?? p.startDateTime, 'asc');
 
 dv.header(2, 'Series Summary');
 dv.paragraph(`Occurrences: ${appointments.length}`);
@@ -651,7 +651,7 @@ const emails = dv.pages()
         containsContact(page.to) ||
         containsContact(page.cc)
     ))
-    .sort(page => dv.date(page.dateUtc ?? page.date), 'desc');
+    .sort(page => dv.date(page.dateUtc ?? page.date) ?? page.date, 'desc');
 
 dv.table([""Date"", ""Subject"", ""Type""],
     emails.map(page => {
@@ -745,7 +745,7 @@ dv.table([""Date"", ""Subject"", ""Type""],
             template.AppendLine("        containsContact(page.to) ||");
             template.AppendLine("        containsContact(page.cc)");
             template.AppendLine("    ))");
-            template.AppendLine("    .sort(page => dv.date(page.dateUtc ?? page.date), 'desc');");
+            template.AppendLine("    .sort(page => dv.date(page.dateUtc ?? page.date) ?? page.date, 'desc');");
             template.AppendLine();
             template.AppendLine("dv.table([\"Date\", \"Subject\", \"Type\"],");
             template.AppendLine("    emails.map(page => {");
@@ -791,7 +791,7 @@ tags: [email-thread]
 const threadId = ""{{threadId}}"";
 const emails = dv.pages('""{{folderPath}}""')
     .where(p => p.threadId === threadId && p.file.name !== dv.current().file.name)
-    .sort(p => dv.date(p.dateUtc ?? p.date), 'desc');
+    .sort(p => dv.date(p.dateUtc ?? p.date) ?? p.date, 'desc');
 
 // Display thread summary
 if (emails.length > 0) {

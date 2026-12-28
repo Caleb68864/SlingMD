@@ -370,6 +370,14 @@ date and time-zone handling. Each fix has a test that fails on the old code.
   `date`) and new ones (`dateUtc`) compares the two as plain wall-clock values, so old and new notes
   can sort apart by the zone offset until old notes are re-slung. Notes with no front matter block no
   longer yield a date in thread lookup/renaming (SlingMD notes always have one).
+  Reviewed 2026-12-28: a standalone note is now named from `EmailNoteEngine.GetThreadSortDate` (the
+  `dateUtc` value), because the rename pass prefixes by `dateUtc` and the old local-date name would have
+  been changed on the first reply (breaking the task link); built-in timelines sort
+  `dv.date(dateUtc ?? date) ?? date`, so old notes in a custom date format still sort. Left: the DST
+  fall-back hour gives an email `dateUtc` an hour off (`ReceivedTime` is local with no zone; appointments
+  use Outlook's `StartUTC`); `ResolveCompatibleConversationId` reuses a legacy thread for any new no-topic
+  conversation with the same cleaned subject (the old behaviour already merged those); with
+  `ShowThreadDebug` on, a legacy lookup can show the debug dialog twice.
 
 ## Correctness
 

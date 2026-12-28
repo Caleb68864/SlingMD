@@ -440,7 +440,7 @@ namespace SlingMD.Tests.Services
             Assert.Contains("const threadId = \"Weekly standup\";", content);
             Assert.Contains("Appointment Timeline", content);
             Assert.Contains("p.type === 'Appointment'", content);
-            Assert.Contains("dv.date(p.startDateTimeUtc ?? p.startDateTime)", content);
+            Assert.Contains("dv.date(p.startDateTimeUtc ?? p.startDateTime) ?? p.startDateTime", content);
             Assert.Contains("p.endDateTime", content);
             Assert.Contains("p.organizer, p.attendees, p.location", content);
             Assert.DoesNotContain("Email Timeline", content);

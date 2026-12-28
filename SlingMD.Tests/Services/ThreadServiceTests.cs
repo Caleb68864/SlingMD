@@ -439,6 +439,29 @@ namespace SlingMD.Tests.Services
         /// A standalone note written under its threaded name keeps that exact name through the move
         /// into a thread folder and the rename pass, so links to it by name still resolve.
         /// </summary>
+        /// <summary>
+        /// A note carrying both <c>date</c> and <c>dateUtc</c> is renamed by the UTC value, so a standalone
+        /// note must be named from the engine's thread sort date or its name (and every link to it) changes.
+        /// </summary>
+        [Fact]
+        public void MoveThenResuffix_NoteNamedFromEngineSortDate_KeepsItsNameWithDateUtc()
+        {
+            EmailNoteEngine engine = new EmailNoteEngine(_settings, _templateService, (name, email) => "[[" + name + "]]");
+            DateTime received = new DateTime(2026, 9, 23, 18, 18, 52);
+            string inboxPath = Path.Combine(_testDir, "InboxUtc");
+            string threadFolder = Path.Combine(inboxPath, "Budget review-SaraA-CalebB");
+            Directory.CreateDirectory(inboxPath);
+            string noteName = _threadService.GetThreadedNoteName("Budget review-SaraA-2026-09-23-1818", engine.GetThreadSortDate(received));
+            string notePath = Path.Combine(inboxPath, noteName + ".md");
+            File.WriteAllText(notePath, BuildNote("T", engine.FormatFrontMatterDate(received), "[[" + noteName + "]] follow up")
+                .Replace("date:", "dateUtc: \"" + new SlingMD.Outlook.Services.Formatting.DateFormatter().FormatUtc(received) + "\"\ndate:"));
+
+            _threadService.MoveToThreadFolder(notePath, threadFolder, "Budget review-SaraA-CalebB");
+            _threadService.ResuffixThreadNotes(threadFolder, null);
+
+            Assert.True(File.Exists(Path.Combine(threadFolder, noteName + ".md")));
+        }
+
         [Fact]
         public void MoveThenResuffix_NoteWrittenWithThreadedName_KeepsItsName()
         {

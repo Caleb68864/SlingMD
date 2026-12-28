@@ -424,8 +424,9 @@ Appointments retain `startDateTime`/`endDateTime` and add
 `startDateTimeUtc`/`endDateTimeUtc`. Built-in timelines prefer these UTC fields
 for sorting, and thread renaming uses UTC prefixes for notes that carry them.
 Old notes retain their legacy dates; their original time zone is not inferred.
-For custom Dataview queries, sort by `dv.date(p.dateUtc ?? p.date)` or
-`dv.date(p.startDateTimeUtc ?? p.startDateTime)` while displaying the readable fields.
+For custom Dataview queries, sort by `dv.date(p.dateUtc ?? p.date) ?? p.date` or
+`dv.date(p.startDateTimeUtc ?? p.startDateTime) ?? p.startDateTime` while displaying the readable fields
+(the last `??` keeps notes whose custom date format Dataview cannot parse from sorting as empty).
 
 When threading no-topic emails whose conversation-index ID replaced an older
 subject-based ID, SlingMD looks for the current ID first, then the legacy ID.
