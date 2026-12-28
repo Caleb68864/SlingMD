@@ -116,6 +116,22 @@ namespace SlingMD.Outlook.Services.Formatting
 
         private static string AppendAlias(string content, string yamlValue)
         {
+            // Edit only inside the front matter block, so an "aliases:" list quoted in the note body is
+            // never rewritten and never mistaken for the contact's own.
+            int start;
+            int length;
+            if (FrontmatterReader.TryGetBlock(content, out start, out length))
+            {
+                string block = content.Substring(start, length);
+                string appended = AppendAliasToText(block, yamlValue, appendMissingKeyAtEnd: true);
+                return content.Substring(0, start) + appended + content.Substring(start + length);
+            }
+
+            return AppendAliasToText(content, yamlValue, appendMissingKeyAtEnd: false);
+        }
+
+        private static string AppendAliasToText(string content, string yamlValue, bool appendMissingKeyAtEnd)
+        {
             string newEntry = "  - " + yamlValue;
 
             // Try block-style match first
@@ -151,6 +167,12 @@ namespace SlingMD.Outlook.Services.Formatting
                 return content.Substring(0, inlineMatch.Index)
                     + sb.ToString()
                     + content.Substring(inlineMatch.Index + inlineMatch.Length);
+            }
+
+            if (appendMissingKeyAtEnd)
+            {
+                // content is the front matter block, which ends where the closing --- line starts.
+                return content + "aliases:\n" + newEntry + "\n";
             }
 
             // No aliases key: insert before closing ---

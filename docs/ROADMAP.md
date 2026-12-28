@@ -201,8 +201,11 @@ Left for AppointmentProcessor:
   / `entryId:` lines was read as front matter (Complete Thread then treated the quoting note as a thread
   member and hid a missing email).~~ Fixed: `FrontmatterReader.Scope` limits the single-field reads to the
   `---` block (no leading `---` line: whole text, as before). `ThreadCompletionHardeningTests`.
-  Left: the alias/email list reads are not scoped (`ContactAliasWriter` passes the whole file to
-  `ExtractAliases`). Decided by agent (owner may revisit): `ThreadCompletionService` and
+  The alias/email list reads were not scoped (`ContactAliasWriter` passed the whole file to
+  `ExtractAliases` and edited the first `aliases:` anywhere, so a body quoting a list was rewritten or
+  counted): fixed 2026-12-28, `ExtractAliases`/`ExtractEmails` read the front matter block only and
+  `AppendAlias` edits only inside it (`FrontmatterReader.TryGetBlock`; tests in `ContactAliasWriterTests`).
+  A file with no closed block keeps the old whole-text behaviour. Decided by agent (owner may revisit): `ThreadCompletionService` and
   `ThreadService` still let an unreadable vault folder throw, because skipping it would list that
   folder's emails as "missing" and sling them twice.
 - ~~Attachment names `.`, `..`, `...` were dropped (attachment lost), `report.pdf.` was saved without its
