@@ -10,6 +10,15 @@ namespace SlingMD.Outlook.Services.Formatting
     internal class DateFormatter
     {
         /// <summary>
+        /// A fixed UTC timestamp for sorting. Outlook local/unspecified dates are interpreted
+        /// in the exporting machine's local zone; UTC values are never shifted twice.
+        /// </summary>
+        public string FormatUtc(DateTime value)
+        {
+            return value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
         /// Formats a DateTime value using the specified format string.
         /// </summary>
         /// <param name="value">The DateTime value to format.</param>

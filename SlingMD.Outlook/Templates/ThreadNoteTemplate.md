@@ -12,7 +12,7 @@ tags: [email-thread]
 const threadId = "{{threadId}}";
 const emails = dv.pages('"{{folderPath}}"')
     .where(p => p.threadId === threadId && p.file.name !== dv.current().file.name)
-    .sort(p => p.date, 'desc');
+    .sort(p => dv.date(p.dateUtc ?? p.date), 'desc');
 
 // Display thread summary
 if (emails.length > 0) {

@@ -752,7 +752,13 @@ namespace SlingMD.Outlook.Services
         /// </summary>
         private (string conversationId, string threadNoteName, string threadFolderPath, string threadNotePath, bool shouldGroupThread, string obsidianLinkPath, string fileName, string filePath, string fileNameNoExt) GetThreadingInfo(MailItem mail, EmailData email, string subjectClean, string senderClean, string fileDateTime, string fileNameNoExt)
         {
-            string conversationId = _conversationIds.GetConversationId(mail);
+            string legacyConversationId;
+            string conversationId = _conversationIds.GetConversationId(mail, out legacyConversationId);
+            if (_settings.GroupEmailThreads)
+            {
+                conversationId = _threadService.ResolveCompatibleConversationId(
+                    conversationId, legacyConversationId, _settings.GetInboxPath());
+            }
             string firstRecipient = _contactService.GetFilenameSafeShortName(email.FirstToRecipientName);
             string threadFolderName = _threadService.GetThreadFolderName(email, subjectClean, senderClean, firstRecipient);
             string threadNoteName = _threadService.GetThreadNoteName(email, subjectClean, senderClean, firstRecipient);

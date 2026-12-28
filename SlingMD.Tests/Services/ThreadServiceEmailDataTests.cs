@@ -96,6 +96,56 @@ namespace SlingMD.Tests.Services
         }
 
         [Fact]
+        public void CompatibleConversationId_ReusesLegacyThreadWithoutChangingItsNotes()
+        {
+            string inbox = _fileService.GetInboxPath();
+            Directory.CreateDirectory(inbox);
+            string path = Path.Combine(inbox, "Old.md");
+            string original = "---\nthreadId: \"legacy-id\"\ndate: \"2026-01-01T10:00:00\"\n---\nUser edits\n";
+            File.WriteAllText(path, original);
+            Assert.Equal("legacy-id", NewService().ResolveCompatibleConversationId("current-id", "legacy-id", inbox));
+            Assert.Equal(original, File.ReadAllText(path));
+            File.WriteAllText(Path.Combine(inbox, "New.md"), "---\nthreadId: \"current-id\"\n---\n");
+            Assert.Equal("current-id", NewService().ResolveCompatibleConversationId("current-id", "legacy-id", inbox));
+        }
+
+        [Fact]
+        public void CompatibleConversationId_NoLegacyMatchKeepsCurrentId()
+        {
+            string inbox = _fileService.GetInboxPath();
+            Assert.Equal("current-id", NewService().ResolveCompatibleConversationId("current-id", "legacy-id", inbox));
+            Assert.Equal("current-id", NewService().ResolveCompatibleConversationId("current-id", "", inbox));
+        }
+
+        [Fact]
+        public void ResuffixThreadNotes_DoesNotUseUtcDatesFromTheBody()
+        {
+            string folder = Path.Combine(_fileService.GetInboxPath(), "Body dates");
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, "Body.md");
+            File.WriteAllText(path, "---\ntitle: \"Body\"\n---\ndateUtc: \"2026-11-01T07:00:00Z\"\n");
+            NewService().ResuffixThreadNotes(folder, "Body dates");
+            Assert.True(File.Exists(path));
+        }
+
+        [Fact]
+        public void ThreadDates_PreferUtcWhenLocalClocksDisagree()
+        {
+            string inbox = _fileService.GetInboxPath();
+            string folder = Path.Combine(inbox, "Timezone thread");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "0-Timezone thread.md"), "---\nthreadId: \"UTC-thread\"\n---\n");
+            File.WriteAllText(Path.Combine(folder, "Early.md"), "---\nthreadId: \"UTC-thread\"\ndate: \"2026-11-01T09:00:00\"\ndateUtc: \"2026-11-01T07:00:00Z\"\n---\n");
+            File.WriteAllText(Path.Combine(folder, "Late.md"), "---\nthreadId: \"UTC-thread\"\ndate: \"2026-11-01T01:30:00\"\ndateUtc: \"2026-11-01T07:30:00Z\"\n---\n");
+            ThreadService service = NewService();
+            var existing = service.FindExistingThread("UTC-thread", inbox);
+            Assert.Equal(new DateTime(2026, 11, 1, 7, 0, 0, DateTimeKind.Utc), existing.earliestEmailDate);
+            service.ResuffixThreadNotes(folder, "Timezone thread");
+            Assert.Contains(Directory.GetFiles(folder), file => Path.GetFileName(file).StartsWith("2026-11-01_070000_"));
+            Assert.Contains(Directory.GetFiles(folder), file => Path.GetFileName(file).StartsWith("2026-11-01_073000_"));
+        }
+
+        [Fact]
         public void GetThreadFolderName_TrailingDotInNames_IsDropped()
         {
             Assert.Equal("Budget-Robert Smith Jr.-Jr", NewService().GetThreadFolderName(Email("Budget", "x"), "", "Robert Smith Jr.", "Jr."));

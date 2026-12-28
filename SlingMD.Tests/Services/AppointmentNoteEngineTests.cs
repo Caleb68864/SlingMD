@@ -148,7 +148,7 @@ namespace SlingMD.Tests.Services
                 new[]
                 {
                     "title", "type", "calendar", "organizer", "organizerEmail", "location", "startDateTime",
-                    "endDateTime", "recurrence", "globalAppointmentId", "meetingNotes", "attendees",
+                    "endDateTime", "startDateTimeUtc", "endDateTimeUtc", "recurrence", "globalAppointmentId", "meetingNotes", "attendees",
                     "optionalAttendees", "resources", "dailyNoteLink", "tags", "meetingUrl"
                 },
                 metadata.Keys.ToArray());
@@ -189,7 +189,7 @@ namespace SlingMD.Tests.Services
                 new[]
                 {
                     "title", "type", "calendar", "organizer", "organizerEmail", "location", "startDateTime",
-                    "endDateTime", "recurrence", "globalAppointmentId"
+                    "endDateTime", "startDateTimeUtc", "endDateTimeUtc", "recurrence", "globalAppointmentId"
                 },
                 metadata.Keys.ToArray());
             Assert.Equal(string.Empty, metadata["organizer"]);
@@ -250,6 +250,8 @@ namespace SlingMD.Tests.Services
                 + "location: \"Room 4\"\n"
                 + "startDateTime: \"2026-10-05T09:30\"\n"
                 + "endDateTime: \"2026-10-05T10:15\"\n"
+                + "startDateTimeUtc: \"" + SampleAppointment().Start.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture) + "\"\n"
+                + "endDateTimeUtc: \"" + SampleAppointment().End.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture) + "\"\n"
                 + "recurrence: \"None\"\n"
                 + "globalAppointmentId: \"GID-1\"\n"
                 + "meetingNotes: \"[[2026-10-05 - Budget sync - Meeting Notes]]\"\n"
@@ -428,14 +430,48 @@ namespace SlingMD.Tests.Services
         }
 
         [Fact]
-        public void BuildRecurringSummaryContent_UsesTheThreadTemplate()
+        public void BuildRecurringSummaryContent_UsesAppointmentFieldsInsteadOfEmailFields()
         {
             AppointmentNoteEngine engine = NewEngine(NewSettings());
 
             string content = Lf(engine.BuildRecurringSummaryContent("Appointments/Weekly standup", "Weekly standup", "Weekly standup"));
 
-            Assert.StartsWith("---\ntitle: \"Weekly standup\"\ntype: email-thread\nthreadId: \"Weekly standup\"\n", content);
+            Assert.StartsWith("---\ntitle: \"Weekly standup\"\ntype: appointment-series\nthreadId: \"Weekly standup\"\n", content);
             Assert.Contains("const threadId = \"Weekly standup\";", content);
+            Assert.Contains("Appointment Timeline", content);
+            Assert.Contains("p.type === 'Appointment'", content);
+            Assert.Contains("dv.date(p.startDateTimeUtc ?? p.startDateTime)", content);
+            Assert.Contains("p.endDateTime", content);
+            Assert.Contains("p.organizer, p.attendees, p.location", content);
+            Assert.DoesNotContain("Email Timeline", content);
+        }
+
+        [Fact]
+        public void BuildRecurringSummaryContent_UsesItsOwnOverrideAndLeavesEmailTemplateIndependent()
+        {
+            ObsidianSettings settings = NewSettings();
+            File.WriteAllText(Path.Combine(_templatesDir, "ThreadNoteTemplate.md"), "EMAIL {{title}}");
+            File.WriteAllText(Path.Combine(_templatesDir, "RecurringAppointmentSummaryTemplate.md"),
+                "SERIES {{title}} | {{threadId}} | {{folderPath}}");
+
+            string content = NewEngine(settings).BuildRecurringSummaryContent(
+                "Appointments/Weekly standup", "series-id", "Weekly standup");
+
+            Assert.Equal("SERIES Weekly standup | series-id | Appointments/Weekly standup", content);
+            TemplateService templates = new TemplateService(new FileService(settings));
+            Assert.Equal("EMAIL Mail subject", templates.RenderThreadContent(
+                new ThreadTemplateContext { Title = "Mail subject" }));
+        }
+        [Fact]
+        public void BuildMetadata_PreservesReadableDatesAndPrefersOutlookUtcInstants()
+        {
+            AppointmentData appointment = SampleAppointment();
+            appointment.StartUtc = new DateTime(2026, 10, 5, 14, 30, 0, DateTimeKind.Utc);
+            appointment.EndUtc = new DateTime(2026, 10, 5, 15, 15, 0, DateTimeKind.Utc);
+            Dictionary<string, object> metadata = NewEngine(NewSettings()).BuildMetadata("t", appointment);
+            Assert.Equal("2026-10-05T09:30", metadata["startDateTime"]);
+            Assert.Equal("2026-10-05T14:30:00Z", metadata["startDateTimeUtc"]);
+            Assert.Equal("2026-10-05T15:15:00Z", metadata["endDateTimeUtc"]);
         }
     }
 }

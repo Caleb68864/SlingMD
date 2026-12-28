@@ -147,6 +147,7 @@ namespace SlingMD.Outlook.Services
             }
 
             metadata.Add("date", FormatFrontMatterDate(receivedTime));
+            metadata.Add("dateUtc", _dateFormatter.FormatUtc(receivedTime));
 
             if (_settings.IncludeEmailIdProperties)
             {

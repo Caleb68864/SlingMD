@@ -356,7 +356,13 @@ If no custom template is configured, SlingMD uses sensible built-in defaults.
 | Task | Task Template File | `TaskTemplate.md` | Inline task lines in notes |
 | Thread | Thread Template File | `ThreadNoteTemplate.md` | Thread summary notes |
 | Appointment | Appointment Template File | `AppointmentTemplate.md` | Exported appointment notes |
+| Appointment Series | Fixed filename in Templates folder | `RecurringAppointmentSummaryTemplate.md` | Recurring-series summary; built-in appointment timeline when no file is supplied |
 | Meeting Note | Meeting Note Template File | `MeetingNoteTemplate.md` | Companion meeting notes |
+
+Appointment-series templates support `{{title}}`, `{{threadId}}` and
+`{{folderPath}}` (vault-relative). The built-in summary lists occurrences by
+`startDateTime`, with end time, organizer, attendees and location. Existing
+series summaries are preserved rather than replaced on subsequent exports.
 
 ### Available Placeholders
 
@@ -411,6 +417,21 @@ Create a file called `MyContactTemplate.md` in your vault's Templates folder:
 
 Then set "Contact Template File" to `MyContactTemplate.md` in Settings > Contacts.
 
+### Dates across time zones
+
+New email notes retain the configured readable `date` and add `dateUtc` in UTC.
+Appointments retain `startDateTime`/`endDateTime` and add
+`startDateTimeUtc`/`endDateTimeUtc`. Built-in timelines prefer these UTC fields
+for sorting, and thread renaming uses UTC prefixes for notes that carry them.
+Old notes retain their legacy dates; their original time zone is not inferred.
+For custom Dataview queries, sort by `dv.date(p.dateUtc ?? p.date)` or
+`dv.date(p.startDateTimeUtc ?? p.startDateTime)` while displaying the readable fields.
+
+When threading no-topic emails whose conversation-index ID replaced an older
+subject-based ID, SlingMD looks for the current ID first, then the legacy ID.
+It reuses a legacy thread's ID for new notes if needed; old notes and existing
+summary edits are preserved. Already-split folders are not automatically merged.
+
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
@@ -437,5 +458,3 @@ The author is not responsible for any data loss, corruption, or other issues tha
 
 ☕ Like what I'm building? Help fuel my next project (or my next coffee)!  
 Support me on [Buy Me a Coffee](https://buymeacoffee.com/plainsprepper) 💻🧵🔥
-
-

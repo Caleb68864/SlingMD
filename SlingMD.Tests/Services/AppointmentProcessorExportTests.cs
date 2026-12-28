@@ -220,7 +220,7 @@ namespace SlingMD.Tests.Services
             Assert.Equal(AppointmentProcessingResult.Skipped, second);
         }
 
-        private const string SingleNote = ""
+        private static readonly string SingleNote = ""
             + "---\n"
             + "title: \"2026-10-05 - Budget sync\"\n"
             + "type: \"Appointment\"\n"
@@ -230,6 +230,8 @@ namespace SlingMD.Tests.Services
             + "location: \"Room 4\"\n"
             + "startDateTime: \"2026-10-05T09:30\"\n"
             + "endDateTime: \"2026-10-05T10:15\"\n"
+            + "startDateTimeUtc: \"" + new DateTime(2026, 10, 5, 9, 30, 0).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture) + "\"\n"
+            + "endDateTimeUtc: \"" + new DateTime(2026, 10, 5, 10, 15, 0).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture) + "\"\n"
             + "recurrence: \"None\"\n"
             + "globalAppointmentId: \"GID-export-single\"\n"
             + "meetingNotes: \"[[2026-10-05 - Budget sync - Meeting Notes]]\"\n"

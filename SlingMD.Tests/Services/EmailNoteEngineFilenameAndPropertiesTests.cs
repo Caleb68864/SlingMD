@@ -193,7 +193,7 @@ namespace SlingMD.Tests.Services
         public void BuildMetadata_Defaults_SameKeysInTheSameOrder()
         {
             Assert.Equal(
-                new[] { "title", "type", "from", "fromEmail", "to", "toEmail", "threadId", "date", "internetMessageId", "entryId" },
+                new[] { "title", "type", "from", "fromEmail", "to", "toEmail", "threadId", "date", "dateUtc", "internetMessageId", "entryId" },
                 Keys(NewSettings()));
         }
 
@@ -203,7 +203,7 @@ namespace SlingMD.Tests.Services
             ObsidianSettings settings = NewSettings();
             settings.IncludeEmailIdProperties = false;
 
-            Assert.Equal(new[] { "title", "type", "from", "fromEmail", "to", "toEmail", "threadId", "date" }, Keys(settings));
+            Assert.Equal(new[] { "title", "type", "from", "fromEmail", "to", "toEmail", "threadId", "date", "dateUtc" }, Keys(settings));
         }
 
         [Fact]
@@ -223,7 +223,7 @@ namespace SlingMD.Tests.Services
             settings.GroupEmailThreads = false;
             settings.IncludeThreadIdProperty = false;
 
-            Assert.Equal(new[] { "title", "type", "from", "fromEmail", "to", "toEmail", "date", "internetMessageId", "entryId" }, Keys(settings));
+            Assert.Equal(new[] { "title", "type", "from", "fromEmail", "to", "toEmail", "date", "dateUtc", "internetMessageId", "entryId" }, Keys(settings));
         }
 
         [Fact]
@@ -243,7 +243,7 @@ namespace SlingMD.Tests.Services
                 Received, "<msg-1@example.com>", "ENTRY1", new List<string> { "[[Dana Lee]]" }, new List<string> { "dana@example.com" }, false, null);
 
             Assert.Equal(
-                new[] { "title", "type", "from", "fromEmail", "to", "toEmail", "date", "dailyNoteLink", "tags", "cc", "ccEmail" },
+                new[] { "title", "type", "from", "fromEmail", "to", "toEmail", "date", "dateUtc", "dailyNoteLink", "tags", "cc", "ccEmail" },
                 metadata.Keys.ToArray());
         }
 
