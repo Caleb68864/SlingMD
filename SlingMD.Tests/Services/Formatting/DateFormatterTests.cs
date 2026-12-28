@@ -56,6 +56,22 @@ namespace SlingMD.Tests.Services.Formatting
         }
 
         [Fact]
+        public void ReceivedTimeResolver_DeliveryTimeRoundedToTheMinute_StillPicksTheRightPass()
+        {
+            DateTime? wall = FindRepeatedLocalTime();
+            if (!wall.HasValue)
+            {
+                return;
+            }
+
+            TimeSpan[] offsets = TimeZoneInfo.Local.GetAmbiguousTimeOffsets(wall.Value);
+            DateTime firstPass = DateTime.SpecifyKind(wall.Value - Max(offsets), DateTimeKind.Utc);
+            DateTime resolved = ReceivedTimeResolver.Resolve(wall.Value, () => firstPass.AddSeconds(40));
+            Assert.Equal(_formatter.FormatUtc(firstPass.AddSeconds(40)), _formatter.FormatUtc(resolved));
+            Assert.True(resolved.ToUniversalTime() < firstPass.AddMinutes(30), "resolved to the later pass");
+        }
+
+        [Fact]
         public void ReceivedTimeResolver_UnusableDeliveryTime_LeavesTheTimeAlone()
         {
             DateTime? wall = FindRepeatedLocalTime();

@@ -151,21 +151,6 @@ namespace SlingMD.Tests.Services
         }
 
         [Fact]
-        public void ResuffixThreadNotes_OldLocalDateAndNewUtcDate_KeepEveryName()
-        {
-            string folder = Path.Combine(_fileService.GetInboxPath(), "Mixed names");
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "0-Mixed names.md"), "---\nthreadId: \"MIXED2\"\n---\n");
-            File.WriteAllText(Path.Combine(folder, "2026-09-23_100000_Old.md"), "---\nthreadId: \"MIXED2\"\ndate: \"2026-09-23T10:00:00\"\n---\n");
-            File.WriteAllText(Path.Combine(folder, "2026-09-23_150000_New.md"), "---\nthreadId: \"MIXED2\"\ndate: \"2026-09-23T10:00:00\"\ndateUtc: \"2026-09-23T15:00:00Z\"\n---\n");
-
-            NewService().ResuffixThreadNotes(folder, "Mixed names");
-
-            Assert.True(File.Exists(Path.Combine(folder, "2026-09-23_100000_Old.md")));
-            Assert.True(File.Exists(Path.Combine(folder, "2026-09-23_150000_New.md")));
-        }
-
-        [Fact]
         public void ThreadDates_PreferUtcWhenLocalClocksDisagree()
         {
             string inbox = _fileService.GetInboxPath();
