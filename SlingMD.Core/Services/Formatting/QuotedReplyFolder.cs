@@ -55,6 +55,15 @@ namespace SlingMD.Outlook.Services.Formatting
         /// match inside it.</param>
         public static string ConvertFolded(string html, string plainText, Func<string, string> clean = null)
         {
+            // The reply and the quoted history are converted separately; one budget covers both.
+            using (HtmlToMarkdownConverter.BeginBudget())
+            {
+                return ConvertFoldedWithinBudget(html, plainText, clean);
+            }
+        }
+
+        private static string ConvertFoldedWithinBudget(string html, string plainText, Func<string, string> clean)
+        {
             Func<string, string> apply = clean ?? (text => text);
             string reply;
             string quoted;

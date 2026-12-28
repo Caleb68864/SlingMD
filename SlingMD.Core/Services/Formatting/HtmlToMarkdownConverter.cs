@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Net;
 using System.Text;
@@ -19,10 +20,20 @@ namespace SlingMD.Outlook.Services.Formatting
         /// Upper bound for any single regex match (the clock restarts for each match inside a Replace). Several of the patterns are lazy (<c>.*?</c>) and, on
         /// malformed markup with many unclosed tags, go quadratic: 5,000 repeats of an unclosed
         /// <c>&lt;a href=x&gt;</c> took 17 s and the same of <c>&lt;blockquote&gt;</c> over 40 s on the UI thread.
-        /// Real mail finishes in milliseconds, so one second is generous. A very large body made of many
-        /// slow-but-not-timing-out matches can still take longer; the common malformed cases do time out.
+        /// Real mail finishes in milliseconds, so one second is generous. <see cref="TotalBudget"/> caps the
+        /// whole conversion, so a body made of many slow-but-not-timing-out matches cannot add up.
         /// </summary>
         private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
+
+        /// <summary>
+        /// Upper bound for one whole <see cref="Convert(string, string)"/> call. It is checked between passes
+        /// and for every match a pass makes, so a conversion stops about one <see cref="MatchTimeout"/> after
+        /// the budget is spent at the latest, then falls back like a single timeout does.
+        /// </summary>
+        internal static readonly TimeSpan TotalBudget = TimeSpan.FromSeconds(5);
+
+        [ThreadStatic] private static Stopwatch _elapsed;
+        [ThreadStatic] private static TimeSpan _limit;
 
         private const RegexOptions HtmlOptions = RegexOptions.IgnoreCase | RegexOptions.Singleline;
         private static readonly Regex CommentRegex = new Regex(@"<!--.*?-->", HtmlOptions, MatchTimeout);
@@ -73,7 +84,7 @@ namespace SlingMD.Outlook.Services.Formatting
             HtmlOptions, MatchTimeout);
         private static readonly Regex SafeLinksRegex = new Regex(
             @"^https?://[^/?#]*\.safelinks\.protection\.outlook\.com/[^?#]*\?(?:[^#]*?&)?url=([^&#]+)",
-            RegexOptions.IgnoreCase);
+            RegexOptions.IgnoreCase, MatchTimeout);
         private static readonly Regex StrongRegex = new Regex(
             @"<(?:strong|b)\b[^>]*>(.*?)</(?:strong|b)\s*>",
             HtmlOptions, MatchTimeout);
@@ -94,26 +105,105 @@ namespace SlingMD.Outlook.Services.Formatting
         /// </summary>
         public static string Convert(string html, string plainTextFallback)
         {
+            return Convert(html, plainTextFallback, TotalBudget);
+        }
+
+        internal static string Convert(string html, string plainTextFallback, TimeSpan budget)
+        {
             if (string.IsNullOrWhiteSpace(html))
             {
                 return plainTextFallback ?? string.Empty;
             }
 
-            string markdown;
-            try
+            // Inside a BeginBudget scope the caller's clock keeps running, so several conversions of one
+            // message (a reply and its quoted history) share one budget.
+            using (_elapsed == null ? BeginBudget(budget) : null)
             {
-                markdown = ConvertHtml(html);
+                string markdown;
+                try
+                {
+                    markdown = ConvertHtml(html);
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    // Pathological markup: keep the plain-text body if there is one, else strip tags without regexes.
+                    Logger.Instance.Warning("HtmlToMarkdownConverter: a pattern or the overall time budget timed out on malformed HTML, using a plain-text fallback.");
+                    return string.IsNullOrWhiteSpace(plainTextFallback) ? StripTagsLinear(html) : plainTextFallback;
+                }
+
+                return string.IsNullOrWhiteSpace(markdown)
+                    ? (plainTextFallback ?? string.Empty)
+                    : markdown;
             }
-            catch (RegexMatchTimeoutException)
+        }
+
+        /// <summary>
+        /// Starts one overall budget for every <see cref="Convert(string, string)"/> call made on this thread
+        /// until the returned scope is disposed (nested scopes join the outer one).
+        /// </summary>
+        internal static IDisposable BeginBudget()
+        {
+            return _elapsed == null ? BeginBudget(TotalBudget) : null;
+        }
+
+        internal static IDisposable BeginBudget(TimeSpan budget)
+        {
+            BudgetScope scope = new BudgetScope(_elapsed, _limit);
+            _elapsed = Stopwatch.StartNew();
+            _limit = budget;
+            return scope;
+        }
+
+        private sealed class BudgetScope : IDisposable
+        {
+            private readonly Stopwatch _previousElapsed;
+            private readonly TimeSpan _previousLimit;
+
+            public BudgetScope(Stopwatch previousElapsed, TimeSpan previousLimit)
             {
-                // Pathological markup: keep the plain-text body if there is one, else strip tags without regexes.
-                Logger.Instance.Warning("HtmlToMarkdownConverter: pattern timed out on malformed HTML, using a plain-text fallback.");
-                return string.IsNullOrWhiteSpace(plainTextFallback) ? StripTagsLinear(html) : plainTextFallback;
+                _previousElapsed = previousElapsed;
+                _previousLimit = previousLimit;
             }
 
-            return string.IsNullOrWhiteSpace(markdown)
-                ? (plainTextFallback ?? string.Empty)
-                : markdown;
+            public void Dispose()
+            {
+                _elapsed = _previousElapsed;
+                _limit = _previousLimit;
+            }
+        }
+
+        /// <summary>Throws once the running conversion has used up its overall budget (no-op outside one).</summary>
+        private static void CheckBudget()
+        {
+            if (_elapsed != null && _elapsed.Elapsed > _limit)
+            {
+                throw new RegexMatchTimeoutException("HTML conversion exceeded its overall time budget.");
+            }
+        }
+
+        private static string Replace(Regex regex, string input, MatchEvaluator evaluator)
+        {
+            CheckBudget();
+            return regex.Replace(input, match =>
+            {
+                CheckBudget();
+                return evaluator(match);
+            });
+        }
+
+        private static string Replace(Regex regex, string input, string replacement)
+        {
+            return Replace(regex, input, match => replacement);
+        }
+
+        private static IEnumerable<Match> MatchesWithin(Regex regex, string input)
+        {
+            CheckBudget();
+            foreach (Match match in regex.Matches(input))
+            {
+                CheckBudget();
+                yield return match;
+            }
         }
 
         /// <summary>Removes <c>&lt;...&gt;</c> runs in one pass; an unclosed '&lt;' keeps the rest as text.</summary>
@@ -153,26 +243,27 @@ namespace SlingMD.Outlook.Services.Formatting
         private static string ConvertHtml(string html)
         {
             string content = html.Replace("\r\n", "\n").Replace("\r", "\n");
-            content = CommentRegex.Replace(content, string.Empty);
-            content = NonContentElementRegex.Replace(content, string.Empty);
+            content = Replace(CommentRegex, content, string.Empty);
+            content = Replace(NonContentElementRegex, content, string.Empty);
 
+            CheckBudget();
             Match bodyMatch = BodyRegex.Match(content);
             if (bodyMatch.Success)
             {
                 content = bodyMatch.Groups[1].Value;
             }
 
-            content = HorizontalRuleRegex.Replace(content, "\n\n---\n\n");
-            content = LineBreakRegex.Replace(content, "\n");
-            content = ImageRegex.Replace(content, match => ConvertImage(match.Value));
-            content = AnchorRegex.Replace(content, match => ConvertAnchor(match));
-            content = HeadingRegex.Replace(content, match => ConvertHeading(match));
-            content = ListItemRegex.Replace(content, match => "\n- " + StripTags(ConvertInlineMarkup(match.Groups[1].Value)).Trim());
-            content = BlockquoteRegex.Replace(content, match => ConvertBlockquote(match.Groups[1].Value));
+            content = Replace(HorizontalRuleRegex, content, "\n\n---\n\n");
+            content = Replace(LineBreakRegex, content, "\n");
+            content = Replace(ImageRegex, content, match => ConvertImage(match.Value));
+            content = Replace(AnchorRegex, content, match => ConvertAnchor(match));
+            content = Replace(HeadingRegex, content, match => ConvertHeading(match));
+            content = Replace(ListItemRegex, content, match => "\n- " + StripTags(ConvertInlineMarkup(match.Groups[1].Value)).Trim());
+            content = Replace(BlockquoteRegex, content, match => ConvertBlockquote(match.Groups[1].Value));
             content = ConvertInlineMarkup(content);
             content = ConvertTables(content);
-            content = BlockOpeningRegex.Replace(content, "\n\n");
-            content = BlockClosingRegex.Replace(content, "\n\n");
+            content = Replace(BlockOpeningRegex, content, "\n\n");
+            content = Replace(BlockClosingRegex, content, "\n\n");
             content = StripTags(content);
             content = WebUtility.HtmlDecode(content);
 
@@ -188,8 +279,8 @@ namespace SlingMD.Outlook.Services.Formatting
 
         private static string ConvertInlineMarkup(string value)
         {
-            string result = StrongRegex.Replace(value, match => "**" + StripTags(match.Groups[1].Value).Trim() + "**");
-            result = EmphasisRegex.Replace(result, match => "*" + StripTags(match.Groups[1].Value).Trim() + "*");
+            string result = Replace(StrongRegex, value, match => "**" + StripTags(match.Groups[1].Value).Trim() + "**");
+            result = Replace(EmphasisRegex, result, match => "*" + StripTags(match.Groups[1].Value).Trim() + "*");
             return result;
         }
 
@@ -227,7 +318,16 @@ namespace SlingMD.Outlook.Services.Formatting
                 return url;
             }
 
-            Match match = SafeLinksRegex.Match(url);
+            Match match;
+            try
+            {
+                match = SafeLinksRegex.Match(url);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return url;
+            }
+
             if (!match.Success)
             {
                 return url;
@@ -249,7 +349,8 @@ namespace SlingMD.Outlook.Services.Formatting
             do
             {
                 previous = content;
-                content = InnermostTableRegex.Replace(content, match => ConvertTable(match.Groups[1].Value));
+                CheckBudget();
+                content = Replace(InnermostTableRegex, content, match => ConvertTable(match.Groups[1].Value));
             }
             while (content != previous);
 
@@ -260,10 +361,10 @@ namespace SlingMD.Outlook.Services.Formatting
         {
             List<List<string>> rows = new List<List<string>>();
             bool hasHeaderCells = false;
-            foreach (Match rowMatch in TableRowRegex.Matches(tableHtml))
+            foreach (Match rowMatch in MatchesWithin(TableRowRegex, tableHtml))
             {
                 List<string> cells = new List<string>();
-                foreach (Match cellMatch in TableCellRegex.Matches(rowMatch.Groups[1].Value))
+                foreach (Match cellMatch in MatchesWithin(TableCellRegex, rowMatch.Groups[1].Value))
                 {
                     hasHeaderCells |= string.Equals(cellMatch.Groups[1].Value, "h", StringComparison.OrdinalIgnoreCase);
                     cells.Add(ConvertCell(cellMatch.Groups[2].Value));
@@ -319,9 +420,9 @@ namespace SlingMD.Outlook.Services.Formatting
         {
             // Entities are decoded by the final pass; non-breaking spaces are turned into spaces here
             // so spacer cells (&nbsp;) count as empty.
-            string text = BlockOpeningRegex.Replace(cellHtml, "\n\n");
-            text = BlockClosingRegex.Replace(text, "\n\n");
-            text = Regex.Replace(StripTags(text), "&nbsp;|&#160;|&#xa0;", " ", RegexOptions.IgnoreCase);
+            string text = Replace(BlockOpeningRegex, cellHtml, "\n\n");
+            text = Replace(BlockClosingRegex, text, "\n\n");
+            text = Regex.Replace(StripTags(text), "&nbsp;|&#160;|&#xa0;", " ", RegexOptions.IgnoreCase, MatchTimeout);
             return CleanWhitespace(text);
         }
 
@@ -346,7 +447,7 @@ namespace SlingMD.Outlook.Services.Formatting
                 return string.Empty;
             }
 
-            if (Regex.IsMatch(style, @"(?:width|height)\s*:\s*1(?:px)?(?:\s|;|$)", RegexOptions.IgnoreCase))
+            if (Regex.IsMatch(style, @"(?:width|height)\s*:\s*1(?:px)?(?:\s|;|$)", RegexOptions.IgnoreCase, MatchTimeout))
             {
                 return string.Empty;
             }
@@ -376,8 +477,7 @@ namespace SlingMD.Outlook.Services.Formatting
 
         private static string GetAttribute(string tag, string name)
         {
-            MatchCollection matches = AttributeRegex.Matches(tag);
-            foreach (Match match in matches)
+            foreach (Match match in MatchesWithin(AttributeRegex, tag))
             {
                 if (string.Equals(match.Groups["name"].Value, name, StringComparison.OrdinalIgnoreCase))
                 {
@@ -411,15 +511,15 @@ namespace SlingMD.Outlook.Services.Formatting
 
         private static string StripTags(string value)
         {
-            return string.IsNullOrEmpty(value) ? string.Empty : TagRegex.Replace(value, string.Empty);
+            return string.IsNullOrEmpty(value) ? string.Empty : Replace(TagRegex, value, string.Empty);
         }
 
         private static string CleanWhitespace(string value)
         {
             string result = value.Replace('\u00A0', ' ');
-            result = TrailingWhitespaceRegex.Replace(result, "\n");
-            result = RepeatedHorizontalWhitespaceRegex.Replace(result, " ");
-            result = RepeatedBlankLineRegex.Replace(result, "\n\n");
+            result = Replace(TrailingWhitespaceRegex, result, "\n");
+            result = Replace(RepeatedHorizontalWhitespaceRegex, result, " ");
+            result = Replace(RepeatedBlankLineRegex, result, "\n\n");
             return result.Trim();
         }
 

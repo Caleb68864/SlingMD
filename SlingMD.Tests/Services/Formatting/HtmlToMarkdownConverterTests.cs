@@ -200,6 +200,50 @@ namespace SlingMD.Tests.Services.Formatting
         }
 
         [Fact]
+        public void Convert_SpentOverallBudget_FallsBackToThePlainTextBody()
+        {
+            string html = "<html><body><p>Hello <b>world</b></p></body></html>";
+            Assert.Equal("Hello **world**", HtmlToMarkdownConverter.Convert(html, "the plain body"));
+            Assert.Equal("the plain body", HtmlToMarkdownConverter.Convert(html, "the plain body", System.TimeSpan.FromTicks(-1)));
+        }
+
+        [Fact]
+        public void Convert_SpentOverallBudget_WithoutPlainBody_StripsTagsLinearly()
+        {
+            string html = "<html><body><p>Hello <b>world</b></p></body></html>";
+            Assert.Equal("Hello world", HtmlToMarkdownConverter.Convert(html, null, System.TimeSpan.FromTicks(-1)));
+        }
+
+        [Fact]
+        public void Convert_BudgetRunsOutMidConversion_StopsInsteadOfFinishingEveryMatch()
+        {
+            // Many cheap matches: no single one comes near the per-match timeout, only the total counts.
+            string html = "<html><body>" + string.Concat(System.Linq.Enumerable.Repeat("<p><a href=\"http://x.test/a\">link</a></p>", 4000)) + "</body></html>";
+            string full = HtmlToMarkdownConverter.Convert(html, "plain");
+            Assert.Contains("[link](http://x.test/a)", full);
+
+            Assert.Equal("plain", HtmlToMarkdownConverter.Convert(html, "plain", System.TimeSpan.FromMilliseconds(1)));
+        }
+
+        [Fact]
+        public void BeginBudget_ConversionsInsideOneScopeShareTheBudget_AndItEndsWithTheScope()
+        {
+            string html = "<p>Hello <b>world</b></p>";
+            using (HtmlToMarkdownConverter.BeginBudget(System.TimeSpan.FromTicks(-1)))
+            {
+                // The explicit budget of the second call is ignored: the outer clock is already spent.
+                Assert.Equal("plain", HtmlToMarkdownConverter.Convert(html, "plain"));
+                Assert.Equal("plain", HtmlToMarkdownConverter.Convert(html, "plain", System.TimeSpan.FromMinutes(1)));
+                using (HtmlToMarkdownConverter.BeginBudget())
+                {
+                    Assert.Equal("plain", HtmlToMarkdownConverter.Convert(html, "plain"));
+                }
+            }
+
+            Assert.Equal("Hello **world**", HtmlToMarkdownConverter.Convert(html, "plain"));
+        }
+
+        [Fact]
         public void StripTagsLinear_KeepsParagraphsApart()
         {
             Assert.Equal("a\n\nb".Replace("\n\n", "\n"), HtmlToMarkdownConverter.StripTagsLinear("<p>a</p><p>b</p>").Replace("\n\n", "\n"));
