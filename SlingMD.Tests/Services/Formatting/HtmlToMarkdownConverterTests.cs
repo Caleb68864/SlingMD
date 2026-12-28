@@ -226,10 +226,20 @@ namespace SlingMD.Tests.Services.Formatting
         }
 
         [Fact]
-        public void Convert_BudgetIsPerCall_NotLeftOverFromAnEarlierExhaustedOne()
+        public void BeginBudget_ConversionsInsideOneScopeShareTheBudget_AndItEndsWithTheScope()
         {
             string html = "<p>Hello <b>world</b></p>";
-            HtmlToMarkdownConverter.Convert(html, "plain", System.TimeSpan.FromTicks(-1));
+            using (HtmlToMarkdownConverter.BeginBudget(System.TimeSpan.FromTicks(-1)))
+            {
+                // The explicit budget of the second call is ignored: the outer clock is already spent.
+                Assert.Equal("plain", HtmlToMarkdownConverter.Convert(html, "plain"));
+                Assert.Equal("plain", HtmlToMarkdownConverter.Convert(html, "plain", System.TimeSpan.FromMinutes(1)));
+                using (HtmlToMarkdownConverter.BeginBudget())
+                {
+                    Assert.Equal("plain", HtmlToMarkdownConverter.Convert(html, "plain"));
+                }
+            }
+
             Assert.Equal("Hello **world**", HtmlToMarkdownConverter.Convert(html, "plain"));
         }
 

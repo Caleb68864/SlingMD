@@ -324,7 +324,8 @@ namespace SlingMD.Outlook.Services
                 catch (RegexMatchTimeoutException)
                 {
                     // Pathological body: leave this image's cid link as it is rather than hang the sling.
-                    Logger.Instance.Warning("AttachmentService: inline image link rewrite timed out, leaving the cid link.");
+                    Logger.Instance.Warning("AttachmentService: inline image link rewrite timed out, leaving the remaining cid links.");
+                    break;
                 }
             }
 

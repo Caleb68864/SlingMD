@@ -187,12 +187,12 @@ Left for AppointmentProcessor:
 - ~~The regex timeout is per match, so a body of many slow matches could still run long.~~ Fixed 2026-12-28:
   `HtmlToMarkdownConverter.Convert` also has an overall budget (`TotalBudget`, 5 s per call, thread-static
   stopwatch) checked before each pass and in every match evaluator and table/attribute loop; once spent it
-  falls back like a timeout does. Worst case is the budget plus one 1 s match. Decided by agent (owner may
+  falls back like a timeout does. `QuotedReplyFolder.ConvertFolded` opens one scope (`BeginBudget`) so its two or three conversions share the budget. Worst case is the budget plus one 1 s match. Decided by agent (owner may
   revisit): 5 s, since a 1.4 MB body of 32,000 link paragraphs converts in about 1.8 s here (interpreted regex
   on .NET Framework is slower, so a very large newsletter may now get its plain-text body). The Safe Links
   pattern and the two static `Regex.Replace` calls got the 1 s timeout too (`UnwrapSafeLink` returns the URL
   unchanged on a timeout). `AttachmentService.ResolveInlineImageLinks` had an untimed `Regex.Replace` over the
-  whole body (every `![` rescans for `]`); it now has a 1 s timeout and leaves the cid link on a timeout. The
+  whole body (every `![` rescans for `]`); it now has a 1 s timeout and, on a timeout, leaves that image's cid link and skips the rest. The
   regression test for that one passes on the old code too on net10 (vectorised scan); the quadratic cost is
   only expected on .NET Framework, which cannot run here. Budget tests: `HtmlToMarkdownConverterTests.Convert_*Budget*`.
 - CI skips draft PRs (`ready_for_review` trigger, job `if` on draft) and cancels superseded PR runs.

@@ -343,7 +343,8 @@ namespace SlingMD.Tests.Services
             string result = service.ResolveInlineImageLinks(body, info, InVault("Inbox", "email.md"));
 
             Assert.True(watch.Elapsed < System.TimeSpan.FromSeconds(4), "took " + watch.Elapsed);
-            Assert.Contains("end", result);
+            // Rewritten when the regex finishes, left as it was when it times out (a slow runtime).
+            Assert.True(result.EndsWith("end ![ok](logo.png)") || result.EndsWith("end ![ok](cid:logo@example)"), result.Substring(result.Length - 40));
         }
 
         // -----------------------------------------------------------------------------------------

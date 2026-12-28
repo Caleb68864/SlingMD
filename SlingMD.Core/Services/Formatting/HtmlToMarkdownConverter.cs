@@ -115,31 +115,61 @@ namespace SlingMD.Outlook.Services.Formatting
                 return plainTextFallback ?? string.Empty;
             }
 
-            Stopwatch previousElapsed = _elapsed;
-            TimeSpan previousLimit = _limit;
+            // Inside a BeginBudget scope the caller's clock keeps running, so several conversions of one
+            // message (a reply and its quoted history) share one budget.
+            using (_elapsed == null ? BeginBudget(budget) : null)
+            {
+                string markdown;
+                try
+                {
+                    markdown = ConvertHtml(html);
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    // Pathological markup: keep the plain-text body if there is one, else strip tags without regexes.
+                    Logger.Instance.Warning("HtmlToMarkdownConverter: a pattern or the overall time budget timed out on malformed HTML, using a plain-text fallback.");
+                    return string.IsNullOrWhiteSpace(plainTextFallback) ? StripTagsLinear(html) : plainTextFallback;
+                }
+
+                return string.IsNullOrWhiteSpace(markdown)
+                    ? (plainTextFallback ?? string.Empty)
+                    : markdown;
+            }
+        }
+
+        /// <summary>
+        /// Starts one overall budget for every <see cref="Convert(string, string)"/> call made on this thread
+        /// until the returned scope is disposed (nested scopes join the outer one).
+        /// </summary>
+        internal static IDisposable BeginBudget()
+        {
+            return _elapsed == null ? BeginBudget(TotalBudget) : null;
+        }
+
+        internal static IDisposable BeginBudget(TimeSpan budget)
+        {
+            BudgetScope scope = new BudgetScope(_elapsed, _limit);
             _elapsed = Stopwatch.StartNew();
             _limit = budget;
+            return scope;
+        }
 
-            string markdown;
-            try
+        private sealed class BudgetScope : IDisposable
+        {
+            private readonly Stopwatch _previousElapsed;
+            private readonly TimeSpan _previousLimit;
+
+            public BudgetScope(Stopwatch previousElapsed, TimeSpan previousLimit)
             {
-                markdown = ConvertHtml(html);
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                // Pathological markup: keep the plain-text body if there is one, else strip tags without regexes.
-                Logger.Instance.Warning("HtmlToMarkdownConverter: a pattern or the overall time budget timed out on malformed HTML, using a plain-text fallback.");
-                return string.IsNullOrWhiteSpace(plainTextFallback) ? StripTagsLinear(html) : plainTextFallback;
-            }
-            finally
-            {
-                _elapsed = previousElapsed;
-                _limit = previousLimit;
+                _previousElapsed = previousElapsed;
+                _previousLimit = previousLimit;
             }
 
-            return string.IsNullOrWhiteSpace(markdown)
-                ? (plainTextFallback ?? string.Empty)
-                : markdown;
+            public void Dispose()
+            {
+                _elapsed = _previousElapsed;
+                _limit = _previousLimit;
+            }
         }
 
         /// <summary>Throws once the running conversion has used up its overall budget (no-op outside one).</summary>
