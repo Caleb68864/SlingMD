@@ -121,7 +121,7 @@ namespace SlingMD.Tests.Services
                 true, "Budget review-SaraA-CalebB");
 
             Assert.Equal(
-                new[] { "title", "type", "from", "fromEmail", "to", "toEmail", "threadId", "date", "internetMessageId", "entryId", "tags", "cc", "ccEmail", "threadNote" },
+                new[] { "title", "type", "from", "fromEmail", "to", "toEmail", "threadId", "date", "dateUtc", "internetMessageId", "entryId", "tags", "cc", "ccEmail", "threadNote" },
                 new List<string>(metadata.Keys).ToArray());
             Assert.Equal("[[Sara Adams]]", metadata["from"]);
             Assert.Equal("email", metadata["type"]);
@@ -250,6 +250,7 @@ namespace SlingMD.Tests.Services
                 + "  - \"caleb@example.com\"\n"
                 + "threadId: \"thread-1\"\n"
                 + "date: \"2026-09-23T18:18:52\"\n"
+                + "dateUtc: \"" + new DateTime(2026, 9, 23, 18, 18, 52).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture) + "\"\n"
                 + "internetMessageId: \"<msg-1@example.com>\"\n"
                 + "entryId: \"ENTRY1\"\n"
                 + "tags: \n"

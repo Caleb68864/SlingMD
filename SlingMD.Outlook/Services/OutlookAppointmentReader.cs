@@ -27,6 +27,8 @@ namespace SlingMD.Outlook.Services
             string location = string.Empty;
             DateTime startTime = now;
             DateTime endTime = now;
+            DateTime? startUtc = null;
+            DateTime? endUtc = null;
             string organizerName = string.Empty;
             string organizerEmail = string.Empty;
             string globalAppointmentId = string.Empty;
@@ -49,6 +51,20 @@ namespace SlingMD.Outlook.Services
 
             try { endTime = appointment.End; }
             catch (System.Exception ex) { Logger.Instance.Debug($"Could not read End: {ex.Message}"); }
+
+            // Outlook exposes the exact UTC instants, including ambiguous local DST times.
+            try
+            {
+                DateTime value = appointment.StartUTC;
+                if (value != DateTime.MinValue) startUtc = DateTime.SpecifyKind(value, DateTimeKind.Utc);
+            }
+            catch (System.Exception ex) { Logger.Instance.Debug($"Could not read StartUTC: {ex.Message}"); }
+            try
+            {
+                DateTime value = appointment.EndUTC;
+                if (value != DateTime.MinValue) endUtc = DateTime.SpecifyKind(value, DateTimeKind.Utc);
+            }
+            catch (System.Exception ex) { Logger.Instance.Debug($"Could not read EndUTC: {ex.Message}"); }
 
             try { recurrenceState = appointment.RecurrenceState; }
             catch (System.Exception ex) { Logger.Instance.Debug($"Could not read RecurrenceState: {ex.Message}"); }
@@ -150,6 +166,8 @@ namespace SlingMD.Outlook.Services
                 Location = location,
                 Start = startTime,
                 End = endTime,
+                StartUtc = startUtc,
+                EndUtc = endUtc,
                 OrganizerName = organizerName,
                 OrganizerEmail = organizerEmail,
                 GlobalAppointmentId = globalAppointmentId,

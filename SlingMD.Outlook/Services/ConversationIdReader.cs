@@ -33,6 +33,14 @@ namespace SlingMD.Outlook.Services
         /// <returns>A 20-character hexadecimal string suitable for use as an identifier inside vault front-matter.</returns>
         public string GetConversationId(MailItem mail)
         {
+            string legacyId;
+            return GetConversationId(mail, out legacyId);
+        }
+
+        /// <summary>Also returns the old subject-hash id when an index-based id supersedes it.</summary>
+        public string GetConversationId(MailItem mail, out string legacyId)
+        {
+            legacyId = null;
             try
             {
                 // Strategy 1: Hash the conversation topic (most reliable for threading).
@@ -59,6 +67,11 @@ namespace SlingMD.Outlook.Services
 
                 if (conversationIndex != null && conversationIndex.Length >= 22)
                 {
+                    try { legacyId = _threadIdHasher.Hash(mail.Subject ?? string.Empty); }
+                    catch (System.Exception ex)
+                    {
+                        Helpers.Logger.Instance.Debug($"Legacy thread id unavailable: {ex.Message}");
+                    }
                     return BitConverter.ToString(conversationIndex.Take(22).ToArray())
                         .Replace("-", "").Substring(0, 20);
                 }

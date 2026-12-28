@@ -12,6 +12,14 @@ namespace SlingMD.Tests.Services.Formatting
         private static readonly DateTime SampleDate = new DateTime(2026, 4, 21, 14, 5, 9);
 
         [Fact]
+        public void FormatUtc_LocalAndUtcRepresentationsKeepTheSameInstant()
+        {
+            DateTime utc = new DateTime(2026, 11, 1, 7, 30, 0, DateTimeKind.Utc);
+            Assert.Equal("2026-11-01T07:30:00Z", _formatter.FormatUtc(utc));
+            Assert.Equal("2026-11-01T07:30:00Z", _formatter.FormatUtc(utc.ToLocalTime()));
+        }
+
+        [Fact]
         public void Format_DateOnly_RendersIsoDate()
         {
             Assert.Equal("2026-04-21", _formatter.Format(SampleDate, "yyyy-MM-dd"));

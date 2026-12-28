@@ -29,6 +29,10 @@ namespace SlingMD.Outlook.Models
         public string Location { get; set; } = string.Empty;
         public DateTime Start { get; set; }
         public DateTime End { get; set; }
+
+        /// <summary>UTC values from Outlook, when available; local Start/End remain for display.</summary>
+        public DateTime? StartUtc { get; set; }
+        public DateTime? EndUtc { get; set; }
         public string OrganizerName { get; set; } = string.Empty;
 
         /// <summary>The organizer's <c>AddressEntry.Address</c> (may be an Exchange DN, not SMTP).</summary>
