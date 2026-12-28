@@ -30,6 +30,12 @@ jobs:
       - name: Run SlingMD.Core tests
         run: dotnet test SlingMD.Core.Tests --logger "console;verbosity=normal"
 
+      # Daylight saving and zone-offset tests do nothing on a UTC runner; run the suite once in a zone that has both.
+      - name: Run SlingMD.Core tests in America/Chicago
+        env:
+          TZ: America/Chicago
+        run: dotnet test SlingMD.Core.Tests --no-build --logger "console;verbosity=minimal"
+
   build-and-test:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: windows-2022
