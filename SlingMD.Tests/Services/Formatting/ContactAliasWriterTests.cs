@@ -62,7 +62,27 @@ namespace SlingMD.Tests.Services.Formatting
 
             Assert.True(_writer.TryAppendAlias(path, "Johnny"));
 
-            Assert.Equal(new[] { "Johnny" }, _reader.ExtractAliases(File.ReadAllText(path, Encoding.UTF8)));
+            Assert.Equal("---\ntitle: \"John Doe\"\naliases:\n  - Johnny\n---\naliases:\n  - Johnny\n", File.ReadAllText(path, Encoding.UTF8));
+        }
+
+        [Fact]
+        public void TryAppendAlias_ClosingRuleOnTheLastLineWithoutNewline_KeepsTheRule()
+        {
+            string path = CreateTempFile("---\ntitle: \"John Doe\"\n---");
+
+            Assert.True(_writer.TryAppendAlias(path, "Johnny"));
+
+            Assert.Equal("---\ntitle: \"John Doe\"\naliases:\n  - Johnny\n---", File.ReadAllText(path, Encoding.UTF8));
+        }
+
+        [Fact]
+        public void TryAppendAlias_DotsTerminatorAndRuleInsideAValue_InsertsBeforeTheTerminator()
+        {
+            string path = CreateTempFile("---\ntitle: \"a --- b\"\n...\nBody --- text\n");
+
+            Assert.True(_writer.TryAppendAlias(path, "Johnny"));
+
+            Assert.Equal("---\ntitle: \"a --- b\"\naliases:\n  - Johnny\n...\nBody --- text\n", File.ReadAllText(path, Encoding.UTF8));
         }
 
         [Fact]
